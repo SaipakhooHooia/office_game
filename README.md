@@ -14,3 +14,13 @@ docker compose up -d --build
 docker build -t office-game .
 docker run -d --name office-game -p 8080:80 --restart unless-stopped office-game
 ```
+
+## 圖片全部 403 Forbidden？
+
+舊版打包的檔案權限太嚴（圖片 660、資料夾 770），nginx 的 worker 讀不到。
+新版 Dockerfile 已自動修正權限；若用的是舊包，在這個資料夾跑：
+
+```bash
+chmod -R a+rX .
+docker compose up -d --build
+```
