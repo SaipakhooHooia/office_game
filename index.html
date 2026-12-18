@@ -1,0 +1,2598 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>辦公室偷情遊戲示範</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+  :root{
+    --bg:#f3ead8; --bg-grad:linear-gradient(160deg,#f7efdc 0%,#f3ead8 55%,#e6e3c8 100%);
+    --ink:#3a2a20; --muted:#7d6a58; --card:#fffaf0;
+    --pink:#d94f70; --pink-dark:#b83a58; --olive:#6b7c4f; --amber:#d98a2b; --red:#c93a2e;
+    --line:#3a2a20; --shadow:5px 5px 0 rgba(58,42,32,.9);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#26201a; --bg-grad:linear-gradient(160deg,#2e2620 0%,#26201a 60%,#232a1e 100%);
+      --ink:#f3ead8; --muted:#b8a88f; --card:#38302a; --line:#171310; --shadow:5px 5px 0 rgba(0,0,0,.85); }
+  }
+  html,body{ margin:0; overscroll-behavior:none; }
+  body{
+    font-family:system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+    background:var(--bg-grad); color:var(--ink);
+    padding:14px 14px max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+    min-height:100dvh;
+  }
+  .wrap{ max-width:980px; margin:0 auto; }
+  /* ---------- HUD ---------- */
+  .hud{ display:flex; align-items:stretch; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+  .stat{
+    background:var(--card); border:3px solid var(--line); border-radius:16px; padding:8px 16px 10px;
+    box-shadow:var(--shadow); min-width:104px; flex:0 1 auto;
+  }
+  .stat .label{ font-size:12px; font-weight:700; color:var(--muted); letter-spacing:.1em; white-space:nowrap; }
+  .stat .value{ font-size:30px; font-weight:900; line-height:1.12; font-variant-numeric:tabular-nums; }
+  .stat.score{ flex:1 1 180px; }
+  .stat.score .value{ color:var(--pink); font-size:38px; }
+  .levelbar{ height:8px; border-radius:99px; border:2px solid var(--line); background:rgba(125,106,88,.25); margin-top:5px; overflow:hidden; }
+  .levelbar > div{ height:100%; width:0%; background:var(--pink); }
+  .mute{
+    margin-left:auto; align-self:center; width:50px; height:50px; cursor:pointer;
+    border:3px solid var(--line); border-radius:16px; background:var(--card); box-shadow:var(--shadow); color:var(--ink);
+    display:grid; place-items:center;
+  }
+  .mute:active{ transform:translate(3px,3px); box-shadow:2px 2px 0 rgba(58,42,32,.9); }
+  .mute svg{ width:24px; height:24px; }
+  .mute .off{ display:none; }
+  .mute.muted .on{ display:none; }
+  .mute.muted .off{ display:block; }
+  /* ---------- 背景音樂選擇 ---------- */
+  /* 音樂列不浮在遮罩之上，免得手機版全螢幕結算畫面跟音樂按鈕疊在一起；
+     手機版改在開始／結算面板裡放一排選曲按鈕（見 .panel-music） */
+  .music-bar{ display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  .panel-music{ display:none; }
+  .music-bar .music-label{ font-size:13px; font-weight:900; color:var(--muted); letter-spacing:.08em; }
+  .music-chip{
+    cursor:pointer; font:inherit; font-size:13.5px; font-weight:800; color:var(--ink);
+    background:var(--card); border:2.5px solid var(--line); border-radius:99px;
+    padding:6px 15px; box-shadow:3px 3px 0 rgba(58,42,32,.85);
+    transition:transform .08s, box-shadow .08s, background .15s, color .15s;
+  }
+  .music-chip:active{ transform:translate(2px,2px); box-shadow:1px 1px 0 rgba(58,42,32,.85); }
+  .music-chip.active{ background:var(--pink); color:#fff; }
+  /* ---------- Scene ---------- */
+  .stage{
+    position:relative; border:3.5px solid var(--line); border-radius:22px; overflow:hidden; box-shadow:var(--shadow);
+    touch-action:none; user-select:none; -webkit-user-select:none; background:#f3ead8;
+    container-type:inline-size;
+    aspect-ratio:16/9; width:100%;
+  }
+  /* 狀態只靠王董的動作辨識；這個提示只在第一次機會出現 */
+  .status{
+    position:absolute; top:12px; left:12px; z-index:5;
+    display:flex; align-items:center; gap:8px;
+    background:#4c5a38; color:#fffaf0; font-weight:900; font-size:clamp(14px,2.6vw,19px);
+    padding:8px 16px; border-radius:99px; border:3px solid #171310;
+    pointer-events:none; transition:opacity .3s, transform .3s;
+  }
+  .status .dot{ width:12px; height:12px; border-radius:50%; background:#a8d97a; flex:none; border:2px solid rgba(0,0,0,.35); }
+  .status.hidden{ opacity:0; transform:translateY(-8px); }
+  /* 成就解鎖提示：畫面上方中央跳出來，兩秒多消失，不擋操作 */
+  .toast{
+    position:absolute; top:12px; left:50%; transform:translate(-50%,-10px); z-index:8;
+    background:#fff0c2; color:#6b4a12; font-weight:900; font-size:clamp(13px,2.4vw,17px);
+    padding:8px 18px; border-radius:99px; border:3px solid #3a2a20;
+    box-shadow:3px 3px 0 rgba(58,42,32,.85); pointer-events:none;
+    opacity:0; transition:opacity .25s, transform .25s; white-space:nowrap; max-width:94%;
+  }
+  .toast.show{ opacity:1; transform:translate(-50%,0); }
+  .danger{
+    position:absolute; inset:0; pointer-events:none; z-index:4; opacity:0; transition:opacity .25s;
+    background:radial-gradient(ellipse at center, rgba(201,58,46,0) 52%, rgba(201,58,46,.5) 100%);
+  }
+  .stage[data-state="caught"] .danger{ opacity:1; }
+  /* 倍率越高越火熱：×2 起畫面泛起暖粉光，×3 更濃 */
+  .heatglow{
+    position:absolute; inset:0; pointer-events:none; z-index:4; opacity:0; transition:opacity .5s;
+    background:radial-gradient(ellipse at 50% 62%, rgba(255,120,150,.34), rgba(217,79,112,.16) 55%, rgba(217,79,112,0) 78%);
+  }
+  .stage[data-heat="2"] .heatglow{ opacity:.55; }
+  .stage[data-heat="3"] .heatglow{ opacity:.85; }
+  .stage[data-heat="4"] .heatglow{ opacity:1; }
+  /* ×2／×3 時從兩人身側飄起的小愛心（避開臉） */
+  .hearts{ position:absolute; inset:0; pointer-events:none; z-index:5; overflow:hidden; }
+  .heart{
+    position:absolute; color:#e0446e; font-weight:900; line-height:1;
+    text-shadow:1.5px 1.5px 0 rgba(255,250,240,.9);
+    animation:heartRise 1.6s ease-out forwards;
+  }
+  @keyframes heartRise{
+    0%{ transform:translate(0,0) scale(.6) rotate(-6deg); opacity:0; }
+    18%{ opacity:.95; }
+    100%{ transform:translate(var(--dx,10px),-19cqw) scale(1.15) rotate(8deg); opacity:0; }
+  }
+  /* 得分和倍率顯示在畫面下方中央，不擋王董和對話框 */
+  .gain{
+    position:absolute; left:50%; bottom:6%; z-index:6; pointer-events:none;
+    transform:translateX(-50%); font-weight:900; color:var(--pink-dark);
+    font-size:clamp(18px,3.6vw,28px); text-shadow:2px 2px 0 #fffaf0;
+    opacity:0; transition:opacity .15s; font-variant-numeric:tabular-nums; white-space:nowrap;
+  }
+  .gain.show{ opacity:1; }
+  /* ---------- Overlays ---------- */
+  .overlay{
+    position:absolute; inset:0; z-index:10; display:grid; place-items:center; padding:12px;
+    background:rgba(58,42,32,.45);
+  }
+  .overlay[hidden]{ display:none; }
+  .panel{
+    background:var(--card); color:var(--ink); border:3.5px solid var(--line); border-radius:24px; box-shadow:var(--shadow);
+    padding:13px 22px; max-width:480px; width:100%; text-align:center;
+    max-height:100%; overflow-y:auto;
+  }
+  .panel h1{ margin:0 0 2px; font-size:clamp(26px,4.4vw,31px); font-weight:900; letter-spacing:.04em; }
+  .panel h1 .pink{ color:var(--pink); }
+  .panel p{ margin:4px 0; color:var(--muted); font-weight:500; line-height:1.45; font-size:14.5px; }
+  .rules{ text-align:left; margin:9px auto 2px; max-width:390px; display:grid; gap:6px; font-size:13.5px; }
+  .rule{ display:flex; gap:10px; align-items:flex-start; font-weight:700; line-height:1.42; }
+  .rule .ico{
+    flex:none; width:26px; height:26px; border-radius:9px; display:grid; place-items:center;
+    background:#f6d9de; color:var(--pink-dark); border:2.5px solid var(--line); font-size:16px; font-weight:900;
+  }
+  @media (prefers-color-scheme: dark){ .rule .ico{ background:#54303c; color:#f2a9bc; } }
+  .bigscore{ font-size:56px; font-weight:900; color:var(--pink); line-height:1.1; font-variant-numeric:tabular-nums; }
+  .ach-box{ margin-top:10px; text-align:left; }
+  .ach-box h3{ margin:0 0 5px; font-size:15px; font-weight:900; letter-spacing:.05em; }
+  .ach-box ul{ margin:0; padding:0; list-style:none; display:grid; gap:4px; font-size:13.5px; font-weight:700; line-height:1.4; }
+  .ach-box li{ background:rgba(217,138,43,.14); border:2px solid rgba(58,42,32,.35); border-radius:10px; padding:4px 10px; }
+  .ach-box li .ach-name{ color:var(--pink-dark); font-weight:900; }
+  /* 結局高光時刻：本局單次得分最高那一瞬間的場景截圖 */
+  .highlight-box{ margin-top:10px; text-align:left; }
+  .highlight-box h3{ margin:0 0 5px; font-size:15px; font-weight:900; letter-spacing:.05em; }
+  .highlight-box img{
+    width:100%; display:block; border:3px solid var(--line); border-radius:14px;
+    box-shadow:3px 3px 0 rgba(58,42,32,.85);
+  }
+  .highlight-box img[hidden]{ display:none; }
+  .highlight-box p{ margin:5px 0 0; font-size:13px; font-weight:700; color:var(--muted); }
+  .newbest{ display:inline-block; background:var(--amber); color:#fff; font-weight:900; border:2.5px solid var(--line); border-radius:99px; padding:3px 14px; font-size:14px; }
+  .cta{
+    margin-top:10px; cursor:pointer; width:100%; min-height:47px;
+    border:3px solid var(--line); border-radius:16px; background:var(--pink); color:#fff;
+    font:inherit; font-size:18.5px; font-weight:900; letter-spacing:.06em;
+    box-shadow:var(--shadow); transition:transform .08s, box-shadow .08s, background .15s;
+  }
+  .cta:hover{ background:var(--pink-dark); }
+  .cta:active{ transform:translate(3px,3px); box-shadow:2px 2px 0 rgba(58,42,32,.9); }
+  /* ---------- Hold button ---------- */
+  .hold{
+    margin-top:16px; width:100%; min-height:84px; cursor:pointer;
+    border:3.5px solid var(--line); border-radius:20px; font:inherit; color:#fff; font-weight:900;
+    font-size:clamp(21px,4.6vw,28px); letter-spacing:.05em;
+    background:var(--pink);
+    box-shadow:var(--shadow);
+    touch-action:none; user-select:none; -webkit-user-select:none;
+    transition:transform .08s, box-shadow .08s, background .2s;
+  }
+  .hold.pressing{ transform:translate(3px,3px); box-shadow:2px 2px 0 rgba(58,42,32,.9); background:#e56a88; }
+  .hold.pressing.heat2{ background:#d63d63; }
+  .hold.pressing.heat3{ background:#c1274d; }
+  .hold.pressing.heat4{ background:#a3163f; }
+  .hold.hint-pulse{ animation:hintPulse .55s infinite alternate ease-in-out; }
+  @keyframes hintPulse{
+    from{ background:var(--pink); }
+    to{ background:#ec7d97; }
+  }
+  .hint{ text-align:center; color:var(--muted); font-weight:700; font-size:13.5px; margin:12px 4px 2px; line-height:1.6; }
+  /* ---------- 樹莓派 Docker 下載 ---------- */
+  .pi-pack{
+    margin-top:18px; background:var(--card); border:3px solid var(--line); border-radius:20px;
+    box-shadow:var(--shadow); padding:16px 20px 18px;
+    /* 下載區在畫面下方，捲到才渲染，玩的時候不佔手機的繪圖記憶體 */
+    content-visibility:auto; contain-intrinsic-size:auto 420px;
+  }
+  .pi-pack h2{ margin:0 0 4px; font-size:20px; font-weight:900; letter-spacing:.03em; }
+  .pi-pack p{ margin:4px 0; color:var(--muted); font-weight:500; line-height:1.55; font-size:14px; }
+  .pi-pack ul{ margin:8px 0 4px; padding-left:20px; color:var(--muted); font-weight:500; line-height:1.6; font-size:14px; }
+  .pi-pack code{
+    font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px;
+    background:rgba(125,106,88,.16); border-radius:6px; padding:1px 6px; word-break:break-all;
+  }
+  .pi-pack pre{
+    margin:8px 0; padding:10px 14px; overflow-x:auto; border:2.5px solid var(--line); border-radius:13px;
+    background:rgba(125,106,88,.12); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size:13px; line-height:1.65; white-space:pre-wrap; word-break:break-all;
+  }
+  .pi-pack pre code{ background:none; padding:0; }
+  .download-btn{
+    display:block; margin-top:12px; text-align:center; text-decoration:none;
+    border:3px solid var(--line); border-radius:16px; background:var(--olive); color:#fff;
+    font-size:18px; font-weight:900; letter-spacing:.05em; padding:13px 16px;
+    box-shadow:var(--shadow); transition:transform .08s, box-shadow .08s, background .15s;
+  }
+  .download-btn:hover{ background:#7d8f5e; }
+  .download-btn:active{ transform:translate(3px,3px); box-shadow:2px 2px 0 rgba(58,42,32,.9); }
+  .download-btn small{ display:block; font-size:12.5px; font-weight:700; opacity:.92; letter-spacing:.08em; margin-top:2px; }
+  kbd{
+    font-family:inherit; background:var(--card); border:2px solid var(--line); border-radius:6px; padding:1px 8px;
+    box-shadow:2px 2px 0 rgba(58,42,32,.9); font-size:12.5px;
+  }
+  /* ---------- Scene images (generated anime art) ---------- */
+  .scene-wrap{ position:absolute; inset:0; transition:transform .6s ease; }
+  /* 場景只用一張 canvas 顯示：同一時間記憶體裡只有一張解碼好的場景圖，
+     不再用兩張 <img> 圖層淡入淡出、也不讓瀏覽器把看過的圖一張張留在解碼快取裡，
+     手機玩完整局比較不會被系統回收閃退（載入方式見 setScene） */
+  .scene-canvas{
+    position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none;
+  }
+  /* 窗外天色：疊在窗戶玻璃上，顏色和太陽位置隨上班時間流動（座標對齊場景圖） */
+  .sky{ position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  /* 牆上時鐘：蓋住場景圖裡靜止的時鐘，指針跟著班表走 */
+  .wallclock{
+    position:absolute; left:51.56%; top:10.28%; width:9.2%; aspect-ratio:1;
+    transform:translate(-50%,-50%); pointer-events:none;
+  }
+  /* 傍晚的暖光從窗邊漫進辦公室 */
+  .roomlight{
+    position:absolute; inset:0; pointer-events:none; opacity:.25;
+    background:linear-gradient(95deg, rgba(255,166,77,.30), rgba(255,140,80,.10) 45%, rgba(80,60,110,.14));
+  }
+  /* 天色從天亮慢慢變暗：下午起整間辦公室逐漸染上夕陽、暗下來，
+     透明度由上班時間驅動（見 SKY_KEYS 最後一欄），早上完全透明 */
+  .dusk{
+    position:absolute; inset:0; pointer-events:none; opacity:0;
+    background:linear-gradient(100deg, rgba(255,138,61,.50), rgba(146,84,96,.42) 45%, rgba(43,48,92,.62));
+  }
+  .stage.flirting .scene-wrap{ transform:scale(1.03); transform-origin:50% 62%; }
+  /* 越火熱鏡頭推得越近，但王董還在畫面中央看得見 */
+  .stage.flirting[data-heat="2"] .scene-wrap{ transform:scale(1.055); }
+  .stage.flirting[data-heat="3"] .scene-wrap{ transform:scale(1.085); }
+  .stage.flirting[data-heat="4"] .scene-wrap{ transform:scale(1.11); }
+  .stage[data-heat="3"] .gain, .stage[data-heat="4"] .gain{ color:var(--red); font-size:clamp(21px,4.2vw,33px); }
+  .stage[data-state="caught"] .scene-wrap{ animation:caughtShake .45s ease; }
+  @keyframes caughtShake{
+    0%,100%{ transform:translateX(0); }
+    20%{ transform:translateX(-7px) rotate(-.4deg); }
+    45%{ transform:translateX(6px) rotate(.4deg); }
+    70%{ transform:translateX(-4px); }
+  }
+  /* 王董的對話框：縮小並放在不擋臉的空位。
+     坐著時王董的臉在畫面中央（約 x44–58%），框放右上；
+     走到男生旁邊時臉在左上（x35–46%），框放右上空牆；
+     走到女生旁邊時臉在右上（x66–89%），框放左上空牆。
+     三種位置都避開臉和牆上的時鐘（x47–56%）。 */
+  .bubble{
+    position:absolute; left:60.5%; top:5%; z-index:5; max-width:30%;
+    background:#fffaf0; color:#3a2a20; border:2.5px solid #3a2a20; border-radius:13px;
+    padding:5px 10px; font-weight:900; font-size:clamp(10.5px,1.9cqw,16.5px); line-height:1.3;
+    opacity:0; transform:translateY(4px) scale(.94); transition:opacity .2s, transform .2s;
+    pointer-events:none; box-shadow:3px 3px 0 rgba(58,42,32,.85);
+  }
+  .bubble::after{
+    content:""; position:absolute; left:-9px; top:55%; width:13px; height:13px;
+    background:inherit; border-left:2.5px solid #3a2a20; border-bottom:2.5px solid #3a2a20;
+    transform:rotate(45deg); border-bottom-left-radius:3px;
+  }
+  .bubble.show{ opacity:1; transform:none; }
+  /* 可以偷情時王董必定出現對話框，當作開始訊號；淡綠底跟盯人時的碎念區分，
+     對話框消失＝他要回頭了，趕快放開。王董外出時人不在，
+     不出現對話框交代原因，座位空著本身就是訊號；
+     午休則是他出門前在對話框說一聲去吃飯，講完就消失，不另外跳文字提示 */
+  .stage[data-state="phone"] .bubble, .stage[data-state="computer"] .bubble,
+  .stage[data-state="paperwork"] .bubble, .stage[data-state="scroll"] .bubble,
+  .stage[data-state="lunch"] .bubble{ background:#eef4dc; }
+  /* 同事掩護時不出現對話框和文字說明，她站在門邊引開王董注意就夠了 */
+  .stage[data-state="talk-m"] .bubble{ left:58.5%; top:4.5%; max-width:29%; }
+  .stage[data-state="talk-f"] .bubble{ left:15%; top:4.5%; max-width:30%; }
+  /* 女生那側王董在右邊，泡泡尾巴改朝右指 */
+  .stage[data-state="talk-f"] .bubble::after{
+    left:auto; right:-9px; border-left:none; border-bottom:none;
+    border-right:2.5px solid #3a2a20; border-top:2.5px solid #3a2a20;
+    border-bottom-left-radius:0; border-top-right-radius:3px;
+  }
+  .stage[data-state="talk-m"] .danger, .stage[data-state="talk-f"] .danger{ opacity:.45; }
+  /* 王董來講話的三種氣氛：說笑／責備／討論，隨機出現 */
+  .stage[data-mood="laugh"] .bubble{ background:#fff0c2; }
+  .stage[data-mood="laugh"] .danger{ opacity:.28; }
+  .stage[data-mood="scold"] .bubble{ background:#fbd9d2; color:#a02c22; }
+  .stage[data-mood="scold"] .bubble.show{ animation:scoldShake .16s infinite alternate ease-in-out; }
+  .stage[data-mood="scold"] .danger{ opacity:.62; }
+  @keyframes scoldShake{
+    from{ transform:translate(-1.5px,0) rotate(-.6deg); }
+    to{ transform:translate(1.5px,-1.5px) rotate(.6deg); }
+  }
+  /* 被王董找的人回話的小泡泡 */
+  .reply{
+    position:absolute; z-index:5; max-width:30%;
+    background:#fffaf0; color:#3a2a20; border:2.5px solid #3a2a20; border-radius:99px;
+    padding:3px 11px; font-weight:700; font-size:clamp(10.5px,1.7cqw,15px); line-height:1.3;
+    opacity:0; transform:translateY(4px) scale(.92); transition:opacity .2s, transform .2s;
+    pointer-events:none; box-shadow:3px 3px 0 rgba(58,42,32,.8); white-space:nowrap;
+  }
+  .reply.show{ opacity:1; transform:none; }
+  .stage[data-state="talk-m"] .reply{ left:3.5%; top:25%; }
+  .stage[data-state="talk-f"] .reply{ left:58.5%; top:30.5%; }
+  /* 同事去洗手間時站在門邊，回話泡泡放在頭的左上方，不擋臉；
+     回來時不說「我回來了」，沒有泡泡 */
+  .stage[data-state="bathroom-f"] .reply,
+  .stage[data-state="bathroom-m"] .reply{ left:60%; top:11.5%; }
+  .stage[data-mood="laugh"] .reply{ background:#fff0c2; }
+  .stage[data-mood="scold"] .reply{ background:#e4e9f2; color:#46536b; }
+  .stage[data-state="caught"] .bubble{ background:#fbd9d2; color:#a02c22; }
+  .stage[data-state="caught"] .bubble::after{ background:#fbd9d2; }
+  /* 手機／觸控裝置不做整層鏡頭推近：縮放整片場景圖層要重繪大圖層、吃 GPU 記憶體，
+     火熱感靠姿勢、粉光、愛心和得分倍率就夠了；桌機保留推近 */
+  @media (pointer:coarse){
+    .scene-wrap{ transition:none; }
+    .stage.flirting .scene-wrap,
+    .stage.flirting[data-heat="2"] .scene-wrap,
+    .stage.flirting[data-heat="3"] .scene-wrap,
+    .stage.flirting[data-heat="4"] .scene-wrap{ transform:none; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .stage[data-state="caught"] .scene-wrap{ animation:none !important; }
+    .hold.hint-pulse{ animation:none !important; }
+    .stage[data-mood="scold"] .bubble.show{ animation:none !important; }
+    .hearts{ display:none; }
+    .stage.flirting[data-heat="2"] .scene-wrap,
+    .stage.flirting[data-heat="3"] .scene-wrap,
+    .stage.flirting[data-heat="4"] .scene-wrap{ transform:scale(1.03); }
+  }
+  @media (max-width:560px){
+    .hud{ gap:9px; }
+    .stat{ min-width:0; padding:6px 10px 8px; border-radius:13px; }
+    .stat .label{ font-size:10px; letter-spacing:.02em; }
+    .stat .value{ font-size:19px; }
+    .stat.score{ flex:1 1 104px; }
+    .stat.score .value{ font-size:25px; }
+    .mute{ width:44px; height:44px; border-radius:13px; }
+    .overlay{
+      position:fixed; inset:0; z-index:60; padding:16px;
+      padding-bottom:max(16px, env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+    }
+    .panel{ padding:16px 18px; max-height:100%; overflow-y:auto; }
+    .panel h1{ font-size:28px; }
+    .panel p{ font-size:14.5px; }
+    .rules{ font-size:13.5px; gap:7px; margin-top:10px; }
+    .rule .ico{ width:26px; height:26px; font-size:14px; }
+    .bigscore{ font-size:44px; }
+    /* 開始／結算遮罩開著時藏起外層音樂列，免得跟面板內的選曲按鈕重複兩組 */
+    .wrap:has(.overlay:not([hidden])) .music-bar{ display:none; }
+    .panel-music{ display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    .panel-music .music-label{ font-size:13px; font-weight:900; color:var(--muted); letter-spacing:.08em; }
+    .cta{ min-height:50px; font-size:18px; margin-top:12px; }
+    .status{ top:8px; left:8px; padding:6px 12px; }
+    /* 遊戲進行中把畫面下方的說明和樹莓派下載區收起來：
+       手機不用為整頁長內容保留繪圖圖層，玩的時候只留遊戲本身，
+       結算／開始畫面時再出現（body.playing 由 startGame／caught／offWork 切換） */
+    body.playing .hint, body.playing .pi-pack{ display:none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hud">
+    <div class="stat score">
+      <div class="label" id="scoreLabel">偷情積分・今日 0 次・熱戀目標 4,500</div>
+      <div class="value" id="scoreVal">0</div>
+      <div class="levelbar"><div id="levelFill"></div></div>
+    </div>
+    <div class="stat">
+      <div class="label">最高紀錄</div>
+      <div class="value" id="bestVal">0</div>
+    </div>
+    <div class="stat">
+      <div class="label">等級</div>
+      <div class="value" id="levelVal">Lv.1</div>
+    </div>
+    <div class="stat">
+      <div class="label">上班時間</div>
+      <div class="value" id="timeVal">09:00</div>
+    </div>
+    <button class="mute" id="muteBtn" aria-label="切換音效">
+      <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.4 5.6a9 9 0 0 1 0 12.8"/></svg>
+      <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="m16 9 6 6M22 9l-6 6"/></svg>
+    </button>
+  </div>
+
+  <div class="music-bar" role="group" aria-label="背景音樂選擇">
+    <span class="music-label">♪ 背景音樂</span>
+    <button class="music-chip active" data-track="0">咖啡廳爵士</button>
+    <button class="music-chip" data-track="1">午後鋼琴</button>
+    <button class="music-chip" data-track="2">黃昏 Lo-fi</button>
+    <button class="music-chip" data-track="3">晨間輕快</button>
+  </div>
+
+  <div class="stage" id="stage" data-state="watch">
+    <div class="scene-wrap" aria-hidden="true">
+      <canvas class="scene-canvas" id="sceneCanvas" width="576" height="324"></canvas>
+      <!-- 窗外天色：只疊在兩片窗玻璃上，漸層和太陽隨時間移動 -->
+      <svg class="sky" viewBox="0 0 1280 720" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop id="skyStop0" offset="0" stop-color="#8fbde6" stop-opacity=".55"/>
+            <stop id="skyStop1" offset=".55" stop-color="#c3dcee" stop-opacity=".42"/>
+            <stop id="skyStop2" offset="1" stop-color="#f6d9a8" stop-opacity=".45"/>
+          </linearGradient>
+          <radialGradient id="sunGrad">
+            <stop offset="0" stop-color="#fff0bc" stop-opacity=".75"/>
+            <stop offset=".45" stop-color="#ffd98a" stop-opacity=".35"/>
+            <stop offset="1" stop-color="#ffd98a" stop-opacity="0"/>
+          </radialGradient>
+          <clipPath id="windowClip">
+            <rect x="0" y="0" width="58" height="364"/>
+            <rect x="72" y="0" width="76" height="364"/>
+          </clipPath>
+        </defs>
+        <g clip-path="url(#windowClip)">
+          <rect x="0" y="0" width="160" height="380" fill="url(#skyGrad)"/>
+          <circle id="sunGlow" cx="88" cy="118" r="95" fill="url(#sunGrad)"/>
+          <circle id="sunCore" cx="88" cy="118" r="17" fill="#fff3c4" opacity=".4"/>
+        </g>
+      </svg>
+      <!-- 牆上的時鐘：指針跟著班表從 09:00 走到 17:00 -->
+      <svg class="wallclock" viewBox="0 0 100 100">
+        <circle cx="50" cy="50" r="48.5" fill="#b0824f" stroke="#6f4a28" stroke-width="2"/>
+        <circle cx="50" cy="50" r="40.5" fill="#fff7e2" stroke="#8a6238" stroke-width="1.6"/>
+        <g stroke="#7d6a58" stroke-width="2.2" stroke-linecap="round">
+          <line x1="50" y1="13" x2="50" y2="19.5"/>
+          <line x1="50" y1="13" x2="50" y2="18" transform="rotate(30 50 50)"/>
+          <line x1="50" y1="13" x2="50" y2="18" transform="rotate(60 50 50)"/>
+          <line x1="50" y1="13" x2="50" y2="19.5" transform="rotate(90 50 50)"/>
+          <line x1="50" y1="13" x2="50" y2="18" transform="rotate(120 50 50)"/>
+          <line x1="50" y1="13" x2="50" y2="18" transform="rotate(150 50 50)"/>
+          <line x1="50" y1="13" x2="50" y2="19.5" transform="rotate(180 50 50)"/>
+          <line x1="50" y1="13" x2="50" y2="18" transform="rotate(210 50 50)"/>
+          <line x1="50" y1="13" x2="50" y2="18" transform="rotate(240 50 50)"/>
+          <line x1="50" y1="13" x2="50" y2="19.5" transform="rotate(270 50 50)"/>
+          <line x1="50" y1="13" x2="50" y2="18" transform="rotate(300 50 50)"/>
+          <line x1="50" y1="13" x2="50" y2="18" transform="rotate(330 50 50)"/>
+        </g>
+        <g id="hourHand" transform="rotate(270 50 50)">
+          <line x1="50" y1="54" x2="50" y2="30" stroke="#3a2a20" stroke-width="5" stroke-linecap="round"/>
+        </g>
+        <g id="minuteHand">
+          <line x1="50" y1="55" x2="50" y2="18" stroke="#3a2a20" stroke-width="3.4" stroke-linecap="round"/>
+        </g>
+        <circle cx="50" cy="50" r="3.6" fill="#3a2a20"/>
+      </svg>
+      <div class="roomlight" id="roomLight"></div>
+      <div class="dusk" id="dusk"></div>
+    </div>
+    <div class="bubble" id="bossBubble" aria-hidden="true"></div>
+    <div class="reply" id="replyBubble" aria-hidden="true"></div>
+
+    <div class="danger"></div>
+    <div class="heatglow"></div>
+    <div class="hearts" id="hearts" aria-hidden="true"></div>
+    <div class="status hidden" id="statusPill"><span class="dot"></span><span id="statusText"></span></div>
+    <div class="toast" id="toast" aria-hidden="true"></div>
+    <div class="gain" id="gainVal">+0</div>
+
+    <div class="overlay" id="startOverlay">
+      <div class="panel">
+        <h1>辦公室<span class="pink">偷情</span></h1>
+        <p>目標分數：<strong>4,500 分</strong>以上熱戀下班<br>不到 <strong>2,000 分</strong>，感情淡掉、直接分手</p>
+        <div class="panel-music" role="group" aria-label="背景音樂選擇">
+          <span class="music-label">♪ 背景音樂</span>
+          <button class="music-chip active" data-track="0">咖啡廳爵士</button>
+          <button class="music-chip" data-track="1">午後鋼琴</button>
+          <button class="music-chip" data-track="2">黃昏 Lo-fi</button>
+          <button class="music-chip" data-track="3">晨間輕快</button>
+        </div>
+        <button class="cta" id="startBtn">開始上班</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="overOverlay" hidden>
+      <div class="panel">
+        <h1 id="overTitle">被<span class="pink">抓包</span>了！</h1>
+        <p id="overText">王董怒吼：「你們在幹什麼？！」</p>
+        <div class="bigscore" id="finalScore">0</div>
+        <p id="finalMeta">存活 0:00</p>
+        <p id="newBestTag" hidden><span class="newbest">新紀錄！</span></p>
+        <div class="ach-box">
+          <h3 id="achTitle">本局成就</h3>
+          <ul id="achList"></ul>
+        </div>
+        <div class="highlight-box" id="highlightBox" hidden>
+          <h3>★ 高光時刻</h3>
+          <img id="highlightImg" alt="本局單次得分最高時刻的場景截圖">
+          <p id="highlightMeta"></p>
+        </div>
+        <div class="panel-music" role="group" aria-label="背景音樂選擇">
+          <span class="music-label">♪ 背景音樂</span>
+          <button class="music-chip active" data-track="0">咖啡廳爵士</button>
+          <button class="music-chip" data-track="1">午後鋼琴</button>
+          <button class="music-chip" data-track="2">黃昏 Lo-fi</button>
+          <button class="music-chip" data-track="3">晨間輕快</button>
+        </div>
+        <button class="cta" id="againBtn">再來一局</button>
+      </div>
+    </div>
+  </div>
+
+  <button class="hold" id="holdBtn">Start</button>
+  <p class="hint">手機長按下方按鈕或畫面任一處；電腦可按住 <kbd>空白鍵</kbd>。王董在座位上分心時，頭上會出現淡綠色對話框——那就是可以開始偷情的時候；他出門不在時座位空著，一樣可以偷。對話框消失、他一有回來的動作，趕快放開。12:00–13:00 午休是全天最長空檔，但王董偶爾提前回來、預警很短；同事站在門邊引開王董注意時也能偷情，她向王董鞠躬道別就是要離開了，趕快放開。偷太兇王董會越來越警覺，回頭更快、預警更短，安分一陣子他就放鬆下來。按越久越火熱：×2 摟肩親臉頰，×3 抱著接吻，×4 環住脖子、捧著臉貼得更近。放開後他們會先回到各自座位假裝打電腦，偷偷曖昧地看對方一秒，再認真工作；偷看不算偷情，王董回頭盯人時會立刻收。</p>
+
+  <section class="pi-pack" aria-label="樹莓派 Docker 下載">
+    <h2>傳到樹莓派玩（Docker 版）</h2>
+    <p>最新版遊戲已打包好，解壓後在樹莓派上 build 就能跑，不需要後端。整包只有約 1.8 MB（81 張場景圖合計約 1.7 MB），任何一張樹莓派的記憶卡都放得下，nginx 映像也只有幾十 MB。</p>
+    <ul>
+      <li><code>index.html</code> — 遊戲本體（音效與四首可選背景音樂都在裡面）</li>
+      <li><code>assets/scene-*.webp</code> — 81 張場景圖，合計約 1.7 MB</li>
+      <li><code>Dockerfile</code> — nginx:alpine 靜態伺服，支援樹莓派 arm64</li>
+      <li><code>docker-compose.yml</code> — 對外 port 8080，開機自動重啟</li>
+      <li><code>README.md</code> — 完整安裝說明</li>
+    </ul>
+    <a class="download-btn" href="assets/office-game-docker.zip" download="office-game-docker.zip">
+      下載 office-game-docker.zip
+      <small>約 1.8 MB・含 Docker 檔與全部遊戲檔案</small>
+    </a>
+    <p style="margin-top:14px;">傳到樹莓派（帳號與位址換成你的）：</p>
+    <pre><code>scp office-game-docker.zip pi@raspberrypi.local:~/</code></pre>
+    <p>在樹莓派上啟動：</p>
+    <pre><code>unzip office-game-docker.zip
+cd office-game-docker
+docker compose up -d --build</code></pre>
+    <p>同一個區網用瀏覽器開 <code>http://&lt;樹莓派IP&gt;:8080</code> 就能玩（IP 用 <code>hostname -I</code> 查）。沒有 compose plugin 的舊版 Docker，改用 <code>docker build -t office-game .</code> 再 <code>docker run -d --name office-game -p 8080:80 --restart unless-stopped office-game</code>。</p>
+  </section>
+</div>
+<script>
+(function(){
+  "use strict";
+  var stage = document.getElementById('stage');
+  var statusPill = document.getElementById('statusPill');
+  var statusText = document.getElementById('statusText');
+  var scoreVal = document.getElementById('scoreVal');
+  var scoreLabel = document.getElementById('scoreLabel');
+  var bestVal = document.getElementById('bestVal');
+  var levelVal = document.getElementById('levelVal');
+  var timeVal = document.getElementById('timeVal');
+  var levelFill = document.getElementById('levelFill');
+  var gainVal = document.getElementById('gainVal');
+  var hourHand = document.getElementById('hourHand');
+  var minuteHand = document.getElementById('minuteHand');
+  var skyStops = [document.getElementById('skyStop0'), document.getElementById('skyStop1'), document.getElementById('skyStop2')];
+  var sunGlow = document.getElementById('sunGlow');
+  var sunCore = document.getElementById('sunCore');
+  var roomLight = document.getElementById('roomLight');
+  var duskEl = document.getElementById('dusk');
+  var overTitle = document.getElementById('overTitle');
+  var againBtn = document.getElementById('againBtn');
+  var heartsEl = document.getElementById('hearts');
+  var toastEl = document.getElementById('toast');
+  var bossBubble = document.getElementById('bossBubble');
+  var replyBubble = document.getElementById('replyBubble');
+  var sceneCanvas = document.getElementById('sceneCanvas');
+  /* canvas 背板依顯示寬度決定：手機約 512×288 就夠銳利（顯示寬約 360px），
+     不要用裝置像素倍率的尺寸常駐一張大圖；桌機上限對齊場景圖的 576 寬 */
+  var coarsePointer = window.matchMedia && window.matchMedia('(pointer:coarse)').matches;
+  var stageCssWidth = stage.clientWidth || window.innerWidth || 576;
+  var canvasW = Math.max(448, Math.min(576, Math.round(stageCssWidth * 1.4 / 16) * 16));
+  sceneCanvas.width = canvasW;
+  sceneCanvas.height = Math.round(canvasW * 9 / 16);
+  var sceneCtx = sceneCanvas.getContext('2d', { alpha: false });
+  sceneCtx.fillStyle = '#f3ead8';
+  sceneCtx.fillRect(0, 0, sceneCanvas.width, sceneCanvas.height);
+  var holdBtn = document.getElementById('holdBtn');
+  var startOverlay = document.getElementById('startOverlay');
+  var overOverlay = document.getElementById('overOverlay');
+
+  /* 可以偷情的狀態（warning 是他快回頭的最後一瞬）：
+     王董分心的五種，加上 12:00–13:00 午休（lunch，王董出去吃飯，
+     全天最長空檔）和同事掩護（cover，同事站門邊引開王董注意，也能偷） */
+  var SAFE = { phone:true, out:true, computer:true, paperwork:true, scroll:true, lunch:true, cover:true, warning:true };
+  var SAFE_WEIGHTS = { phone:30, out:18, computer:27, paperwork:25, scroll:24 };
+  var SAFE_DURATIONS = { phone:[2600,5200], out:[3800,6200], computer:[2000,3800], paperwork:[2400,4600], scroll:[2800,5200], cover:[3600,5000] };
+  /* 越在王董眼皮底下偷情，分數漲越快：掩護時就在他眼前，分數最快；
+     午休時間長但沒人看，分數漲得慢，免得一頓午休就衝爆目標 */
+  var SAFE_RATES = { phone:1, out:0.9, computer:1.35, paperwork:1.2, scroll:1.1, lunch:0.3, cover:1.6 };
+
+  /* 每種動作都有一整池台詞輪著講，不會每次都同一句；
+     台詞刻意避開「看完了／要掛了」這類會跟回頭預警搞混的話 */
+  var BUBBLES = {
+    watch: [
+      '都給我認真工作！', '嗯？都在忙吧。', '進度呢？', '我都看在眼裡啊。',
+      '手不要停，眼睛看螢幕。', '今天誰又在摸魚？', '咳、咳。', '很好，保持這個速度。',
+      '下班前我要看到成果。', '別以為我沒在看。', '專心，專心。', '剛剛那個聲音是什麼？'
+    ],
+    phone: [
+      '喂，我是王董。', '嗯，這案子我看過了。', '好，就照這樣辦。',
+      '上次開會說的那個，進度如何？', '預算再壓一壓，壓到我點頭為止。',
+      '什麼？客戶又改需求了？', '你先寄過來，我晚點看。', '那批貨什麼時候到港？',
+      '哈哈，老陳你太客氣了。', '會議改到下禮拜二，記一下。', '嗯嗯…你繼續說，我在聽。',
+      '這件事不要讓第三個人知道。', '對，就用上次那個版本。'
+    ],
+    computer: [
+      '這份報表怎麼怪怪的…', '嗯…數字對不起來。', '這個欄位是誰填的…',
+      '系統又在轉圈圈了。', '這封信要怎麼回才好…', '密碼又打錯了，嘖。',
+      '這個圖表…顏色不太對。', '上個月的資料放哪去了…', '嗯？這封信誰寄的？',
+      '螢幕怎麼突然變暗了…'
+    ],
+    paperwork: [
+      '這份簽好了，下一份。', '嗯…條款要看仔細。', '附件怎麼少了一頁…',
+      '上次開會的內容是…', '這個印章蓋歪了，嘖。', '金額…再核對一次。',
+      '這份合約寫得真繞口。', '嗯，這條要圈起來。', '字也太小了吧…',
+      '這份是誰送上來的？', '附註寫得比正文還長。', '嗯…這裡前後矛盾啊。'
+    ],
+    scroll: [
+      '呵，這影片有意思。', '嗯…這則新聞…', '股票又跌了，嘖。',
+      '這訊息誰傳的…', '呵呵，這隻貓也太逗了。', '天氣預報說下午會下雨。',
+      '這照片拍得不錯。', '嗯，群組又在吵了。', '這影片怎麼還沒看完…',
+      '手指滑一滑，時間就過去了。'
+    ],
+    /* 王董外出時不出現對話框交代原因，人不在、座位空著就夠了，
+       所以這裡故意沒有 out 台詞池；午休的台詞在 LUNCH_LINES，
+       出門前講一句就消失，不跳佔空間的文字提示 */
+    /* 同事掩護時不出現任何文字說明：沒有對話框、沒有狀態提示，
+       她站在門邊引開王董注意，畫面本身就是訊號，所以這裡沒有 cover 台詞池 */
+    /* 懷疑值高時，王董盯人會碎念覺得怪怪的 */
+    watchSuspicious: [
+      '我怎麼覺得哪裡怪怪的…', '你們兩個，剛剛在幹嘛？',
+      '嗯？氣氛不太對啊。', '別以為我什麼都不知道。',
+      '我盯著你們啊，別亂來。', '剛剛是不是有什麼聲音？'
+    ],
+    caught: ['你們在幹什麼？！', '被我逮到了吧！', '上班時間在做什麼？！', '你們兩個，給我站起來！'],
+    /* 日常插曲（無意義動作）：王董喝咖啡時眼睛還是盯著你們，不是機會 */
+    coffee: [
+      '嗯，這杯不錯。', '咖啡就是要趁熱喝。', '今天的豆子比較香。',
+      '喝一口，精神來了。', '嗯…苦得剛剛好。', '別看我，看螢幕。',
+      '這杯喝完，繼續盯你們。'
+    ],
+    'stretch-m': [
+      '伸完就給我坐好。', '筋骨很硬嘛。', '嗯，活動一下也好。',
+      '伸懶腰可以，手不要停太久。', '年輕人，腰要顧好啊。'
+    ]
+    /* 有人去洗手間時王董不說話、不批准，只盯著剩下的人看，
+       所以這裡故意沒有 bathroom-*-gone 台詞池 */
+  };
+  /* 日常插曲裡主角自己的小聲台詞：去洗手間時交代一聲就好，
+     回來不用說「我回來了」，王董也不用批准（全程不說話，只盯著看） */
+  var IDLE_REPLIES = {
+    'bathroom-f': ['我去一下洗手間。', '不好意思，我離開一下。', '馬上回來。', '我去洗個手。'],
+    'bathroom-m': ['我去一下洗手間。', '離開一下，馬上回來。', '不好意思，我去洗個手。', '我去一下，馬上回來。']
+  };
+  /* 王董走過來講話時隨機一種氣氛：說笑／責備／討論。
+     講話不要太多對話：說笑時完全不顯示文字，只靠笑聲音效和表情圖；
+     責備／討論也只留王董一句短話，沒有回話泡泡、不輪換下一句。 */
+  var TALK_BUBBLES = {
+    scold: {
+      'talk-m': ['這份又出錯了！', '仔細一點！', '進度太慢了！', '客戶在等了！', '這種品質不行！'],
+      'talk-f': ['數字全錯了！', '仔細一點！', '客戶客訴了！', '這封還沒寄？！', '這種品質不行！']
+    },
+    discuss: {
+      'talk-m': ['進度到哪了？', '資料好了嗎？', '數字再確認一次。', '客戶回覆了嗎？', '下午開會別忘了。'],
+      'talk-f': ['報表再核對一次。', '客戶回覆了嗎？', '這份整理一下。', '紀錄整理好了嗎？', '下午開會別忘了。']
+    }
+  };
+  /* 被抓包結算畫面的台詞，依死法各有一池 */
+  var OVER_LINES = {
+    'pressed-watch': [
+      '王董正盯著你們，你還敢偷情？！',
+      '王董眼睛瞪得比銅鈴還大：「你們在幹什麼？！」',
+      '明明被盯著還敢動手，被逮個正著！'
+    ],
+    'pressed-talk': [
+      '王董就站在旁邊，你還敢偷情？！',
+      '王董話講到一半，整個人愣住：「你剛剛在幹嘛？」',
+      '人就在你旁邊，你是把他當空氣嗎？！'
+    ],
+    'talk-return': [
+      '王董走過來，正好撞見你們！',
+      '王董本來要談正事，結果先抓到你們！',
+      '腳步聲才剛到，人就被逮住了！'
+    ],
+    'return': [
+      '王董一回頭就撞見你們！',
+      '王董回頭的瞬間，空氣都凝結了。',
+      '就差那麼一秒，放手太慢了！'
+    ],
+    /* 日常插曲時硬要偷情的死法 */
+    'pressed-coffee': [
+      '王董喝咖啡時眼睛可沒閉上，你還敢偷情？！',
+      '王董從杯子邊緣瞪著你們：「當我瞎了嗎？！」',
+      '咖啡還沒喝完，人就被逮住了！'
+    ],
+    'pressed-stretch-m': [
+      '他還在伸懶腰、王董還在盯著，你急什麼？！',
+      '王董冷冷地說：「伸完懶腰，順便解釋一下？」',
+      '懶腰都還沒伸完，就被逮個正著！'
+    ]
+  };
+  var playing = false;
+  var state = 'watch';
+  var prevSafe = 'phone';
+  var lastSafe = null, lastTalk = null, lastIdle = null;
+  var talkMood = 'discuss', lastMood = null;
+  /* 王董坐著的四種狀態各有兩張表情圖輪替：原本的嚴肅臉，
+     和 -2 版（盯人狐疑挑眉／講電話大笑／看電腦困惑／批文件嘆氣）。
+     姿勢完全一樣，只換臉，不會跟回頭預警的動作搞混。 */
+  var FACE_STATES = { watch:true, phone:true, computer:true, paperwork:true };
+  var bossFace = '', lastFaceByState = {};
+  var replyText = '', lastReply = null, replyToken = 0;
+  var bubbleTimer = null, bubbleToken = 0;
+  var holding = false;
+  var score = 0, best = 0, elapsed = 0;
+  /* 今日偷情次數只作紀錄顯示；結局改看積分：不到 2,000 分分手、4,500 分以上熱戀 */
+  var flirtCount = 0, countedThisHold = false;
+  /* 王董懷疑值 0–100：偷情越久、越頻繁越高；懷疑越高，他回頭越快、
+     預警越短、越常走過來講話。安分不按會慢慢降下來 */
+  var suspicion = 0;
+  /* 午休：12:00 王董出去吃飯，偶爾提前回來（預警特別短） */
+  var lunchDone = false, lunchEarly = false, warningFromLunch = false, lunchHeld = false;
+  /* 成就：本局達成的結算時列出來；累計解鎖跨局保留（只在這次開啟期間） */
+  var achievementsRun = {}, achievementsEver = {};
+  var ACHIEVEMENTS = {
+    x5: ['第一次 ×5', '倍率第一次衝到 ×5'],
+    x8: ['忘我境界', '一次偷情撐到 ×8'],
+    cover: ['王董眼皮底下', '同事掩護時偷情成功'],
+    lunch: ['午休大餐', '午休一次偷情撐滿 8 秒'],
+    escape: ['全身而退', '王董提前回來還沒被抓'],
+    frequent: ['把握機會', '一天偷情 5 次'],
+    fullday: ['安全下莊', '整天沒被抓包'],
+    warm: ['熱戀下班', '一天衝到 4,500 分']
+  };
+  var toastTimer = null;
+  function showToast(text){
+    toastEl.textContent = text;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ toastEl.classList.remove('show'); }, 2400);
+  }
+  function unlock(id){
+    if (achievementsRun[id] || !ACHIEVEMENTS[id]) return;
+    achievementsRun[id] = true;
+    var first = !achievementsEver[id];
+    achievementsEver[id] = true;
+    showToast((first ? '★ 成就解鎖：' : '★ 成就達成：') + ACHIEVEMENTS[id][0]);
+    beep(1046, 0.14, 'sine', 0.055);
+    setTimeout(function(){ beep(1568, 0.22, 'sine', 0.055); }, 110);
+  }
+  function renderAchievements(){
+    var ids = Object.keys(ACHIEVEMENTS).filter(function(id){ return achievementsRun[id]; });
+    var everCount = Object.keys(achievementsEver).length;
+    document.getElementById('achTitle').textContent =
+      '本局成就（累計解鎖 ' + everCount + '／' + Object.keys(ACHIEVEMENTS).length + '）';
+    document.getElementById('achList').innerHTML = ids.length
+      ? ids.map(function(id){
+          return '<li><span class="ach-name">★ ' + ACHIEVEMENTS[id][0] + '</span>・' + ACHIEVEMENTS[id][1] + '</li>';
+        }).join('')
+      : '<li>本局還沒有成就，明天再接再厲。</li>';
+  }
+  /* 高光時刻：本局單次偷情得分最高的那一瞬間，把場景 canvas 截下來，
+     結局時秀在結算畫面。只保留一張截圖 canvas（跟場景同尺寸），
+     有更高分才覆寫，不累積、幾乎不增加記憶體 */
+  var highlight = null;
+  var highlightCanvas = document.createElement('canvas');
+  function captureHighlight(){
+    if (sessionGain <= 0) return;
+    if (highlight && sessionGain <= highlight.gain) return;
+    highlightCanvas.width = sceneCanvas.width;
+    highlightCanvas.height = sceneCanvas.height;
+    var ctx = highlightCanvas.getContext('2d');
+    ctx.drawImage(sceneCanvas, 0, 0);
+    var meta = {
+      gain: sessionGain,
+      mult: multiplier(),
+      score: score,
+      clock: fmtClock(dayMinutes())
+    };
+    /* 截圖下方壓一條資訊列：時間、單次得分、倍率（在桌面下方，不擋臉） */
+    var barH = Math.round(highlightCanvas.height * 0.11);
+    ctx.fillStyle = 'rgba(58,42,32,.82)';
+    ctx.fillRect(0, highlightCanvas.height - barH, highlightCanvas.width, barH);
+    ctx.fillStyle = '#fffaf0';
+    ctx.font = '900 ' + Math.round(barH * 0.52) + 'px system-ui, "PingFang TC", "Microsoft JhengHei", sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('★ 高光時刻 ' + meta.clock + '　+' + fmtScore(meta.gain) +
+      (meta.mult >= 2 ? '　×' + meta.mult : ''),
+      Math.round(highlightCanvas.width * 0.03), highlightCanvas.height - barH / 2 + 1);
+    highlight = meta;
+  }
+  function renderHighlight(){
+    var box = document.getElementById('highlightBox');
+    var img = document.getElementById('highlightImg');
+    var metaEl = document.getElementById('highlightMeta');
+    box.hidden = false;
+    if (!highlight){
+      img.hidden = true;
+      img.removeAttribute('src');
+      metaEl.textContent = '這局還沒有偷情成功的高光時刻，明天再接再厲。';
+      return;
+    }
+    img.hidden = false;
+    img.src = highlightCanvas.toDataURL('image/jpeg', 0.72);
+    metaEl.textContent = highlight.clock + ' 單次 +' + fmtScore(highlight.gain) +
+      (highlight.mult >= 2 ? '（×' + highlight.mult + '）' : '') +
+      '・當時總分 ' + fmtScore(highlight.score) + ' 分';
+  }
+  var holdTime = 0, sessionGain = 0;
+  var timer = null, rafId = null, lastTs = 0;
+  var firstRound = true;
+  /* 安全時機只在第一次提示，之後靠看王董的動作判斷 */
+  var hintShown = false, hintActive = false;
+  var bubbleText = '', lastBubble = null;
+  /* 放開後先回到各自座位、手放鍵盤假裝打電腦，卻偷偷曖昧地看對方 1 秒，
+     再回去認真工作。不是把偷情姿勢定格，是一張專門的偷看圖（-gaze）；
+     偷看不算還在偷情，王董一回頭盯人（或走過來講話）就立刻收掉，不會因此被抓 */
+  var lingerScene = null, lingerTimer = null, sceneTarget = 'watch';
+  function lingerActive(){ return !!lingerScene; }
+  function clearLinger(){
+    lingerScene = null;
+    if (lingerTimer){ clearTimeout(lingerTimer); lingerTimer = null; }
+  }
+  var popAcc = 0;
+  var heartAcc = 0, lastHeatTier = 1;
+  /* 主迴圈的畫面更新節流（見 loop）：記住上次更新的時間和倍率 */
+  var lastChromeMs = 0, lastChromeTier = 0, lastHudMs = 0;
+
+  var audioCtx = null, muted = false;
+  function ensureAudio(){
+    if (!audioCtx){
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function releaseOnEnd(src, nodes){
+    src.onended = function(){
+      nodes.forEach(function(n){ try { n.disconnect(); } catch (e) {} });
+    };
+  }
+  function beep(freq, dur, type, vol, slideTo){
+    if (muted || !audioCtx) return;
+    var t = audioCtx.currentTime;
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(vol || 0.08, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    releaseOnEnd(o, [o, g]);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  document.getElementById('muteBtn').addEventListener('click', function(){
+    this.blur();
+    muted = !muted;
+    this.classList.toggle('muted', muted);
+    if (!muted) ensureAudio();
+    if (musicGain) musicGain.gain.setTargetAtTime(muted ? 0 : 1, audioCtx.currentTime, 0.08);
+  });
+
+  /* ---------- 門的音效：王董外出開門、回來關門 ---------- */
+  var noiseBuf = null;
+  function getNoise(){
+    if (!noiseBuf){
+      var len = audioCtx.sampleRate;
+      noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      var data = noiseBuf.getChannelData(0);
+      for (var i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    }
+    return noiseBuf;
+  }
+  /* 開門／關門要夠明顯：手機喇叭低頻出不來，所以門閂喀噠、鉸鏈吱呀
+     和關門的砰聲都往中頻加強、音量拉大，隔著背景音樂也聽得出來 */
+  function latchClick(t, vol, freq){
+    var src = audioCtx.createBufferSource(); src.buffer = getNoise();
+    var f = audioCtx.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = freq || 2400; f.Q.value = 3.5;
+    var g = audioCtx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    src.connect(f); f.connect(g); g.connect(audioCtx.destination);
+    releaseOnEnd(src, [src, f, g]);
+    src.start(t); src.stop(t + 0.11);
+  }
+  function doorOpenSound(){
+    if (muted || !audioCtx) return;
+    var t = audioCtx.currentTime;
+    /* 門閂彈開、門把轉到底，兩聲喀噠 */
+    latchClick(t, 0.3);
+    latchClick(t + 0.09, 0.19, 1700);
+    /* 木門吱呀聲：比之前大聲、亮一點，拖長一點 */
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain(), f = audioCtx.createBiquadFilter();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(340, t + 0.08);
+    o.frequency.linearRampToValueAtTime(190, t + 0.85);
+    var lfo = audioCtx.createOscillator(), lfoG = audioCtx.createGain();
+    lfo.frequency.value = 12; lfoG.gain.value = 20;
+    lfo.connect(lfoG); lfoG.connect(o.frequency);
+    f.type = 'lowpass'; f.frequency.value = 1050;
+    g.gain.setValueAtTime(0.0001, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.11, t + 0.32);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.92);
+    o.connect(f); f.connect(g); g.connect(audioCtx.destination);
+    releaseOnEnd(o, [o, f, g, lfo, lfoG]);
+    o.start(t + 0.08); o.stop(t + 0.98);
+    lfo.start(t + 0.08); lfo.stop(t + 0.98);
+    /* 門板推開時帶起的風聲 */
+    var src = audioCtx.createBufferSource(); src.buffer = getNoise();
+    var wf = audioCtx.createBiquadFilter();
+    wf.type = 'bandpass'; wf.Q.value = 1.2;
+    wf.frequency.setValueAtTime(380, t + 0.1);
+    wf.frequency.exponentialRampToValueAtTime(950, t + 0.7);
+    var wg = audioCtx.createGain();
+    wg.gain.setValueAtTime(0.0001, t + 0.1);
+    wg.gain.exponentialRampToValueAtTime(0.07, t + 0.45);
+    wg.gain.exponentialRampToValueAtTime(0.0001, t + 0.88);
+    src.connect(wf); wf.connect(wg); wg.connect(audioCtx.destination);
+    releaseOnEnd(src, [src, wf, wg]);
+    src.start(t + 0.1); src.stop(t + 0.92);
+    /* 門開到底輕輕撞到定位的悶響 */
+    var bump = audioCtx.createOscillator(), bg = audioCtx.createGain();
+    bump.type = 'sine';
+    bump.frequency.setValueAtTime(108, t + 0.82);
+    bump.frequency.exponentialRampToValueAtTime(60, t + 0.98);
+    bg.gain.setValueAtTime(0.15, t + 0.82);
+    bg.gain.exponentialRampToValueAtTime(0.0001, t + 1.0);
+    bump.connect(bg); bg.connect(audioCtx.destination);
+    releaseOnEnd(bump, [bump, bg]);
+    bump.start(t + 0.82); bump.stop(t + 1.04);
+  }
+  function doorCloseSound(){
+    if (muted || !audioCtx) return;
+    var t = audioCtx.currentTime;
+    /* 門板闔上的悶響 */
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(145, t);
+    o.frequency.exponentialRampToValueAtTime(50, t + 0.26);
+    g.gain.setValueAtTime(0.45, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+    o.connect(g); g.connect(audioCtx.destination);
+    releaseOnEnd(o, [o, g]);
+    o.start(t); o.stop(t + 0.4);
+    /* 砰的那一下：中頻的撞擊聲，手機喇叭也出得來 */
+    var slam = audioCtx.createBufferSource(); slam.buffer = getNoise();
+    var sf = audioCtx.createBiquadFilter();
+    sf.type = 'bandpass'; sf.frequency.value = 820; sf.Q.value = 0.9;
+    var sg = audioCtx.createGain();
+    sg.gain.setValueAtTime(0.32, t);
+    sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    slam.connect(sf); sf.connect(sg); sg.connect(audioCtx.destination);
+    releaseOnEnd(slam, [slam, sf, sg]);
+    slam.start(t); slam.stop(t + 0.14);
+    var src = audioCtx.createBufferSource(); src.buffer = getNoise();
+    var f = audioCtx.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.value = 500;
+    var ng = audioCtx.createGain();
+    ng.gain.setValueAtTime(0.24, t);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    src.connect(f); f.connect(ng); ng.connect(audioCtx.destination);
+    releaseOnEnd(src, [src, f, ng]);
+    src.start(t); src.stop(t + 0.24);
+    /* 門閂扣上，再加門框被震到的一下輕響 */
+    latchClick(t + 0.13, 0.26);
+    var rattle = audioCtx.createOscillator(), rg = audioCtx.createGain();
+    rattle.type = 'sine';
+    rattle.frequency.setValueAtTime(96, t + 0.17);
+    rattle.frequency.exponentialRampToValueAtTime(58, t + 0.3);
+    rg.gain.setValueAtTime(0.16, t + 0.17);
+    rg.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+    rattle.connect(rg); rg.connect(audioCtx.destination);
+    releaseOnEnd(rattle, [rattle, rg]);
+    rattle.start(t + 0.17); rattle.stop(t + 0.36);
+    latchClick(t + 0.25, 0.12, 1900);
+  }
+  /* 敲門聲：同事進來掩護前先在門外敲三下，敲完停一下才開門進來 */
+  function doorKnockSound(){
+    if (muted || !audioCtx) return;
+    var t0 = audioCtx.currentTime + 0.03;
+    for (var i = 0; i < 3; i++){
+      var t = t0 + i * 0.27;
+      /* 指節敲在木門上的悶響 */
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(165, t);
+      o.frequency.exponentialRampToValueAtTime(78, t + 0.09);
+      g.gain.setValueAtTime(0.32, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+      o.connect(g); g.connect(audioCtx.destination);
+      releaseOnEnd(o, [o, g]);
+      o.start(t); o.stop(t + 0.16);
+      /* 木頭的脆響 */
+      var src = audioCtx.createBufferSource(); src.buffer = getNoise();
+      var f = audioCtx.createBiquadFilter();
+      f.type = 'bandpass'; f.frequency.value = 950; f.Q.value = 2.2;
+      var ng = audioCtx.createGain();
+      ng.gain.setValueAtTime(0.16, t);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+      src.connect(f); f.connect(ng); ng.connect(audioCtx.destination);
+      releaseOnEnd(src, [src, f, ng]);
+      src.start(t); src.stop(t + 0.06);
+    }
+  }
+
+  /* ---------- 王董的咳嗽聲：對話框出現「咳、咳。」時真的咳兩聲 ----------
+     咳嗽是喉嚨突然衝出一口氣：寬頻噪音的爆發聲＋低嗓音的喉音，
+     起音要快、衰減要短，兩聲間隔約三分之一秒，第二聲稍弱一點 */
+  function coughBurst(t, vol, baseFreq){
+    /* 衝出來的氣流聲：中高頻噪音，手機喇叭也出得來 */
+    var src = audioCtx.createBufferSource(); src.buffer = getNoise();
+    var f = audioCtx.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = 1250; f.Q.value = 0.65;
+    var hp = audioCtx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 420;
+    var g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(vol * 0.32, t + 0.07);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.19);
+    src.connect(f); f.connect(hp); hp.connect(g); g.connect(audioCtx.destination);
+    releaseOnEnd(src, [src, f, hp, g]);
+    src.start(t, Math.random() * 0.5); src.stop(t + 0.22);
+    /* 喉嚨的低鳴：鋸齒波快速往下滑，悶在胸腔裡的那一聲 */
+    var o = audioCtx.createOscillator(), og = audioCtx.createGain();
+    var lp = audioCtx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 620;
+    var bp = audioCtx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 480; bp.Q.value = 1.1;
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(baseFreq * 1.35, t);
+    o.frequency.exponentialRampToValueAtTime(baseFreq * 0.72, t + 0.15);
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(vol * 0.85, t + 0.015);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+    o.connect(lp); lp.connect(bp); bp.connect(og); og.connect(audioCtx.destination);
+    releaseOnEnd(o, [o, lp, bp, og]);
+    o.start(t); o.stop(t + 0.2);
+  }
+  function coughSound(){
+    if (muted || !audioCtx) return;
+    var t = audioCtx.currentTime + 0.02;
+    coughBurst(t, 0.34, 118);
+    coughBurst(t + rand(0.3, 0.38), 0.27, 108);
+  }
+
+  /* ---------- 王董講電話的背景音：先響鈴，他接起來才開始 murmur，
+     掛電話（warning）就停 ---------- */
+  var phoneLoopOn = false;
+  var phoneRingUntil = 0;
+  /* 電話鈴響：兩聲經典的鈴鈴聲，雙音快速交替 */
+  function phoneRingSound(){
+    if (muted || !audioCtx) return;
+    phoneRingUntil = performance.now() + 1500;
+    var t0 = audioCtx.currentTime + 0.03;
+    for (var burst = 0; burst < 2; burst++){
+      var start = t0 + burst * 0.68;
+      for (var i = 0; i < 11; i++){
+        var t = start + i * 0.042;
+        var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'triangle';
+        o.frequency.value = i % 2 ? 1318 : 1046;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.055, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+        o.connect(g); g.connect(audioCtx.destination);
+        releaseOnEnd(o, [o, g]);
+        o.start(t); o.stop(t + 0.055);
+      }
+    }
+  }
+  function phoneSyllable(){
+    var t = audioCtx.currentTime;
+    var dur = rand(0.09, 0.2);
+    var base = rand(92, 132); /* 王董的低嗓音 */
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    var lp = audioCtx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = rand(480, 760); /* 悶悶的，像隔著話筒聽 */
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(base * rand(0.94, 1.1), t);
+    o.frequency.linearRampToValueAtTime(base * rand(0.88, 1.02), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(rand(0.035, 0.06), t + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(lp); lp.connect(g); g.connect(audioCtx.destination);
+    releaseOnEnd(o, [o, lp, g]);
+    o.start(t); o.stop(t + dur + 0.03);
+  }
+  /* 王董滑手機時手指點按螢幕的輕響 */
+  function scrollTap(){
+    var t = audioCtx.currentTime;
+    var src = audioCtx.createBufferSource(); src.buffer = getNoise();
+    var f = audioCtx.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = rand(1600, 2300); f.Q.value = 2.5;
+    var g = audioCtx.createGain();
+    g.gain.setValueAtTime(rand(0.015, 0.03), t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
+    src.connect(f); f.connect(g); g.connect(audioCtx.destination);
+    releaseOnEnd(src, [src, f, g]);
+    src.start(t); src.stop(t + 0.05);
+  }
+  function phoneLoop(){
+    if (!playing){ phoneLoopOn = false; return; }
+    var next = 240;
+    if (audioCtx && !muted && playing && state === 'phone' && !document.hidden){
+      /* 鈴響期間王董還沒接起來，先不講話 */
+      if (performance.now() < phoneRingUntil){ setTimeout(phoneLoop, 160); return; }
+      phoneSyllable();
+      /* 一句一句講，中間偶爾停下來聽對方說；節奏放慢一點少建音訊節點 */
+      next = Math.random() < 0.18 ? rand(650, 1100) : rand(230, 400);
+    } else if (audioCtx && !muted && playing && state === 'scroll' && !document.hidden){
+      scrollTap();
+      next = rand(650, 1400); /* 滑一下、看一會兒，再滑一下 */
+    }
+    setTimeout(phoneLoop, next);
+  }
+
+  /* ---------- 王董走過來講話的音效：說笑／責備／討論，聽不清字但聽得出氣氛 ---------- */
+  var voicePanners = {};
+  function voiceSyllable(t, freq, dur, vol, pan, cutoff, slideFrom, slideTo){
+    var out = audioCtx.destination;
+    if (audioCtx.createStereoPanner){
+      /* 同一個聲道位置的 panner 常駐重用，不要每個音節都新建 */
+      if (!voicePanners[pan]){
+        var panner = audioCtx.createStereoPanner();
+        panner.pan.value = pan;
+        panner.connect(audioCtx.destination);
+        voicePanners[pan] = panner;
+      }
+      out = voicePanners[pan];
+    }
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    var lp = audioCtx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = cutoff;
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(freq * (slideFrom || 1), t);
+    o.frequency.exponentialRampToValueAtTime(freq * (slideTo || 0.92), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(lp); lp.connect(g); g.connect(out);
+    releaseOnEnd(o, [o, lp, g]);
+    o.start(t); o.stop(t + dur + 0.03);
+  }
+  function talkSound(mood, side){
+    if (muted || !audioCtx) return;
+    var t0 = audioCtx.currentTime + 0.04;
+    var panBoss = side === 'talk-m' ? -0.3 : 0.35;
+    var panLead = side === 'talk-m' ? -0.55 : 0.55;
+    var leadBase = side === 'talk-m' ? 215 : 325;
+    var i, t;
+    if (mood === 'laugh'){
+      /* 說笑時沒有對話文字，只靠笑聲和表情：王董哈哈大笑兩波，
+         一聲比一聲低，旁邊的人跟著笑，笑聲撐滿整個講話時段 */
+      var bursts = 5 + Math.floor(Math.random() * 2);
+      for (i = 0; i < bursts; i++){
+        voiceSyllable(t0 + i * 0.19, 156 - i * 8, 0.15, 0.12, panBoss, 1500, 1.28, 0.82);
+      }
+      var giggleAt = t0 + rand(0.45, 0.65);
+      for (i = 0; i < 4; i++){
+        voiceSyllable(giggleAt + i * 0.13, leadBase * rand(1.05, 1.22), 0.1, 0.055, panLead, 1900, 1.22, 0.85);
+      }
+      var secondWave = t0 + bursts * 0.19 + rand(0.35, 0.55);
+      for (i = 0; i < 4; i++){
+        voiceSyllable(secondWave + i * 0.21, 138 - i * 7, 0.16, 0.1 - i * 0.012, panBoss, 1400, 1.24, 0.84);
+      }
+      for (i = 0; i < 3; i++){
+        voiceSyllable(secondWave + 0.3 + i * 0.14, leadBase * rand(1.02, 1.16), 0.1, 0.045, panLead, 1800, 1.2, 0.86);
+      }
+    } else if (mood === 'scold'){
+      /* 先拍一下桌子，再連珠炮開罵，最後是小小聲的道歉 */
+      var thump = audioCtx.createOscillator(), tg = audioCtx.createGain();
+      thump.type = 'sine';
+      thump.frequency.setValueAtTime(96, t0);
+      thump.frequency.exponentialRampToValueAtTime(50, t0 + 0.18);
+      tg.gain.setValueAtTime(0.24, t0);
+      tg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+      thump.connect(tg); tg.connect(audioCtx.destination);
+      releaseOnEnd(thump, [thump, tg]);
+      thump.start(t0); thump.stop(t0 + 0.26);
+      var barks = 4 + Math.floor(Math.random() * 2);
+      for (i = 0; i < barks; i++){
+        voiceSyllable(t0 + 0.16 + i * rand(0.21, 0.26), rand(132, 172), 0.17, 0.16, panBoss, 2700, 0.88, 1.38);
+      }
+      var sorryAt = t0 + 0.16 + barks * 0.24 + 0.18;
+      for (i = 0; i < 3; i++){
+        voiceSyllable(sorryAt + i * 0.16, leadBase * 0.94, 0.13, 0.034, panLead, 1300, 1.05, 0.8);
+      }
+    } else {
+      /* 討論：一來一往，王董講一句、對方回一句、王董嗯嗯點頭 */
+      t = t0;
+      var bossSyl = 5 + Math.floor(Math.random() * 3);
+      for (i = 0; i < bossSyl; i++){
+        voiceSyllable(t, rand(104, 134), 0.12, 0.072, panBoss, 1150, 1.06, 0.9);
+        t += rand(0.13, 0.19);
+      }
+      t += 0.24;
+      var leadSyl = 4 + Math.floor(Math.random() * 2);
+      for (i = 0; i < leadSyl; i++){
+        voiceSyllable(t, leadBase * rand(0.96, 1.08), 0.11, 0.052, panLead, 1600, 1.08, 0.92);
+        t += rand(0.12, 0.17);
+      }
+      t += 0.2;
+      voiceSyllable(t, 96, 0.14, 0.062, panBoss, 900, 1.04, 0.88);
+      voiceSyllable(t + 0.17, 92, 0.15, 0.058, panBoss, 900, 1.04, 0.86);
+    }
+  }
+
+  /* ---------- 日常插曲的音效：啜咖啡、腳步聲、伸懶腰的嘆氣 ---------- */
+  function idleSound(type){
+    if (muted || !audioCtx) return;
+    var t = audioCtx.currentTime;
+    var out = audioCtx.destination;
+    if (audioCtx.createStereoPanner){
+      var p = audioCtx.createStereoPanner();
+      p.pan.value = type.indexOf('bathroom-') === 0 ? 0.5 : type === 'stretch-m' ? -0.45 : 0;
+      p.connect(audioCtx.destination);
+      out = p;
+    }
+    if (type === 'coffee'){
+      /* 啜一口：濾過的噪音往下滑，再一聲輕輕的吞嚥 */
+      var src = audioCtx.createBufferSource(); src.buffer = getNoise();
+      var f = audioCtx.createBiquadFilter();
+      f.type = 'bandpass'; f.Q.value = 2.2;
+      f.frequency.setValueAtTime(1150, t);
+      f.frequency.exponentialRampToValueAtTime(520, t + 0.32);
+      var g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.055, t + 0.1);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+      src.connect(f); f.connect(g); g.connect(out);
+      releaseOnEnd(src, [src, f, g]);
+      src.start(t); src.stop(t + 0.42);
+      var gulp = audioCtx.createOscillator(), gg = audioCtx.createGain();
+      gulp.type = 'sine';
+      gulp.frequency.setValueAtTime(310, t + 0.42);
+      gulp.frequency.exponentialRampToValueAtTime(175, t + 0.58);
+      gg.gain.setValueAtTime(0.0001, t + 0.42);
+      gg.gain.exponentialRampToValueAtTime(0.045, t + 0.47);
+      gg.gain.exponentialRampToValueAtTime(0.0001, t + 0.62);
+      gulp.connect(gg); gg.connect(out);
+      releaseOnEnd(gulp, out === audioCtx.destination ? [gulp, gg] : [gulp, gg, out]);
+      gulp.start(t + 0.42); gulp.stop(t + 0.66);
+    } else if (type.indexOf('bathroom-') === 0){
+      /* 往門口走的腳步聲，越走越輕；回來時反過來，越走越近。
+         不用開門聲，免得跟王董外出的安全訊號搞混 */
+      var returning = type.slice(-5) === '-back';
+      for (var i = 0; i < 3; i++){
+        var step = audioCtx.createOscillator(), sg = audioCtx.createGain();
+        step.type = 'sine';
+        step.frequency.setValueAtTime(96, t + i * 0.27);
+        step.frequency.exponentialRampToValueAtTime(58, t + i * 0.27 + 0.09);
+        sg.gain.setValueAtTime(returning ? 0.026 + i * 0.012 : 0.05 - i * 0.012, t + i * 0.27);
+        sg.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.27 + 0.11);
+        step.connect(sg); sg.connect(out);
+        releaseOnEnd(step, i === 2 && out !== audioCtx.destination ? [step, sg, out] : [step, sg]);
+        step.start(t + i * 0.27); step.stop(t + i * 0.27 + 0.13);
+      }
+    } else {
+      /* 伸懶腰的一口長嘆氣 */
+      var breath = audioCtx.createBufferSource(); breath.buffer = getNoise();
+      var bf = audioCtx.createBiquadFilter();
+      bf.type = 'bandpass'; bf.frequency.value = 640; bf.Q.value = 0.8;
+      var bg = audioCtx.createGain();
+      bg.gain.setValueAtTime(0.0001, t);
+      bg.gain.exponentialRampToValueAtTime(0.04, t + 0.35);
+      bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.95);
+      breath.connect(bf); bf.connect(bg); bg.connect(out);
+      releaseOnEnd(breath, out === audioCtx.destination ? [breath, bf, bg] : [breath, bf, bg, out]);
+      breath.start(t); breath.stop(t + 1);
+    }
+  }
+
+  /* ---------- 男女主角打鍵盤的音效：跟畫面上跳動的手指同步，左右聲道分開 ---------- */
+  var keyboardLoopOn = false;
+  var typists = [
+    { side: 'talk-m', pan: -0.45, burstUntil: 0, pauseUntil: 0 },
+    { side: 'talk-f', pan: 0.45, burstUntil: 0, pauseUntil: 0 }
+  ];
+  var typistPanners = {};
+  function keyClick(pan){
+    var t = audioCtx.currentTime;
+    var out = audioCtx.destination;
+    if (audioCtx.createStereoPanner){
+      /* 左右聲道各一個常駐 panner 重複用，不要每下鍵盤聲都新建節點 */
+      if (!typistPanners[pan]){
+        var p = audioCtx.createStereoPanner();
+        p.pan.value = pan;
+        p.connect(audioCtx.destination);
+        typistPanners[pan] = p;
+      }
+      out = typistPanners[pan];
+    }
+    /* 鍵帽的喀噠聲：只用噪音＋濾波＋gain 三個節點，
+       不再疊鍵盤底座的振盪器，少建一半節點、聽起來一樣像打字 */
+    var src = audioCtx.createBufferSource(); src.buffer = getNoise();
+    var f = audioCtx.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = rand(1300, 2600); f.Q.value = 1.1;
+    var g = audioCtx.createGain();
+    g.gain.setValueAtTime(rand(0.06, 0.11), t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    src.connect(f); f.connect(g); g.connect(out);
+    releaseOnEnd(src, [src, f, g]);
+    src.start(t); src.stop(t + 0.07);
+  }
+  function keyboardLoop(){
+    if (!playing){ keyboardLoopOn = false; return; }
+    var now = performance.now();
+    var flirting = playing && SAFE[state] && (holding || lingerActive());
+    if (audioCtx && !muted && playing && !flirting && state !== 'caught' && !document.hidden){
+      var clicked = false; /* 同一輪最多響一下，不要兩個人同時建節點 */
+      typists.forEach(function(tp){
+        if (clicked) return;
+        if (state === tp.side) return; /* 被王董叫去講話的人停下來聽 */
+        /* 去洗手間（門邊／不在／剛回來）／伸懶腰的人不在鍵盤前，不會打字 */
+        if (state.indexOf('bathroom-f') === 0 && tp.side === 'talk-f') return;
+        if (state.indexOf('bathroom-m') === 0 && tp.side === 'talk-m') return;
+        if (state === 'stretch-m' && tp.side === 'talk-m') return;
+        /* 打一段、停一下：burstUntil 前是打字期，之後到 pauseUntil 是休息期，
+           休息結束才排下一段。不能用 now < pauseUntil 判斷休息，
+           因為打字期內 pauseUntil 本來就還沒到，會誤判成一直在休息。 */
+        if (now >= tp.pauseUntil){
+          tp.burstUntil = now + rand(800, 2600);
+          tp.pauseUntil = tp.burstUntil + rand(350, 1700);
+        } else if (now >= tp.burstUntil){
+          return; /* 休息中，想一下再繼續打 */
+        }
+        /* 王董盯著時打得比較勤（裝忙），他分心時節奏放慢。
+         頻率刻意壓低：每下鍵盤聲都要建音訊節點，一局累積量很可觀，
+         降頻聽起來一樣忙、手機負擔小很多 */
+        var density = (SAFE[state] && state !== 'warning') ? 0.4 : 0.62;
+        if (Math.random() < density){ keyClick(tp.pan); clicked = true; }
+      });
+    }
+    setTimeout(keyboardLoop, rand(200, 320));
+  }
+  function startAmbientLoops(){
+    if (!phoneLoopOn){ phoneLoopOn = true; phoneLoop(); }
+    if (!keyboardLoopOn){ keyboardLoopOn = true; keyboardLoop(); }
+  }
+
+  /* ---------- 背景音樂：四首可選，全部即時合成（暖鋼琴＋軟貝斯＋刷鼓），
+     不用音檔、Docker 包不會變大。step 是八分音符秒數，swing 是反拍拖延比例；
+     bassPattern 是 [拍位, 與根音的半音差, 音量]，chordPos 是和弦輕敲的拍位 ---------- */
+  var musicGain = null, musicTimer = null, musicStep = 0, musicNextTime = 0;
+  var TRACKS = [
+    { /* 咖啡廳爵士：Dm9–G13–Cmaj9–Am9，悠閒搖擺 */
+      step: 0.36, swing: 0.18, brush: 'cafe', chordShift: 12, chordVol: 0.026,
+      chordDur: 1.5, arp: 0.012, melVol: 0.052, melDur: 1.9,
+      bassPattern: [[0, 0, 0.11], [4, 7, 0.085]], chordPos: [0, 3, 6],
+      chords: [
+        { bass: 38, tones: [53, 57, 60, 64] },
+        { bass: 43, tones: [53, 57, 59, 64] },
+        { bass: 36, tones: [52, 55, 59, 62] },
+        { bass: 45, tones: [52, 55, 59, 60] }
+      ],
+      melody: [
+        72, 0, 0, 74, 76, 0, 74, 0,
+        71, 0, 0, 72, 74, 0, 0, 0,
+        76, 0, 0, 79, 76, 0, 74, 72,
+        74, 0, 0, 71, 72, 0, 0, 0
+      ]
+    },
+    { /* 午後鋼琴：Fmaj9–Cmaj9–Dm9–G13，慢速琶音、沒有鼓，像午休的陽光 */
+      step: 0.52, swing: 0.02, brush: 'none', chordShift: 12, chordVol: 0.03,
+      chordDur: 2.6, arp: 0.09, melVol: 0.058, melDur: 2.8,
+      bassPattern: [[0, 0, 0.07]], chordPos: [0, 4],
+      chords: [
+        { bass: 41, tones: [57, 60, 64, 67] },
+        { bass: 36, tones: [55, 59, 62, 64] },
+        { bass: 38, tones: [53, 57, 60, 64] },
+        { bass: 43, tones: [53, 57, 59, 64] }
+      ],
+      melody: [
+        69, 0, 0, 72, 0, 0, 69, 0,
+        67, 0, 0, 71, 0, 0, 67, 0,
+        69, 0, 0, 72, 74, 0, 72, 69,
+        71, 0, 0, 69, 0, 0, 0, 0
+      ]
+    },
+    { /* 黃昏 Lo-fi：Am9–Fmaj9–Dm9–E7，和弦壓低、刷鼓變成黑膠沙沙聲 */
+      step: 0.44, swing: 0.22, brush: 'soft', chordShift: 0, chordVol: 0.034,
+      chordDur: 2.2, arp: 0.03, melVol: 0.046, melDur: 2.4,
+      bassPattern: [[0, 0, 0.1], [6, 7, 0.06]], chordPos: [0, 3, 6],
+      chords: [
+        { bass: 45, tones: [52, 55, 59, 60] },
+        { bass: 41, tones: [52, 57, 60, 64] },
+        { bass: 38, tones: [53, 57, 60, 64] },
+        { bass: 40, tones: [50, 56, 59, 62] }
+      ],
+      melody: [
+        64, 0, 0, 67, 0, 0, 64, 0,
+        65, 0, 0, 64, 0, 0, 0, 0,
+        69, 0, 0, 67, 64, 0, 62, 0,
+        64, 0, 0, 0, 0, 0, 0, 0
+      ]
+    },
+    { /* 晨間輕快：Cmaj9–Am7–Fmaj9–G13，速度快一點、貝斯走動，像剛上班的朝氣 */
+      step: 0.3, swing: 0.08, brush: 'cafe', chordShift: 12, chordVol: 0.024,
+      chordDur: 1.1, arp: 0.01, melVol: 0.05, melDur: 1.4,
+      bassPattern: [[0, 0, 0.1], [2, 7, 0.07], [4, 12, 0.08], [6, 7, 0.07]],
+      chordPos: [0, 2, 4, 6],
+      chords: [
+        { bass: 36, tones: [52, 55, 59, 62] },
+        { bass: 45, tones: [52, 55, 57, 60] },
+        { bass: 41, tones: [53, 57, 60, 64] },
+        { bass: 43, tones: [53, 57, 59, 64] }
+      ],
+      melody: [
+        76, 0, 74, 0, 72, 0, 74, 0,
+        76, 0, 0, 74, 72, 0, 0, 0,
+        77, 0, 76, 0, 74, 0, 72, 0,
+        74, 0, 71, 0, 72, 0, 0, 0
+      ]
+    }
+  ];
+  var currentTrack = TRACKS[0];
+  function midiFreq(m){ return 440 * Math.pow(2, (m - 69) / 12); }
+  /* 暖鋼琴音色：單一三角波振盪器（自帶奇次泛音，經低通濾波後很接近
+     咖啡廳直立鋼琴的暖聲）。以前每個音疊三層正弦泛音，
+     一首曲子每秒建立幾十個音訊節點、一局上萬個，
+     手機瀏覽器回收不及時就累積記憶體壓力、玩到一半閃退；
+     現在每個音只建一個振盪器＋一個 gain，節點量砍到三分之一 */
+  function pianoNote(midi, t, dur, vol){
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'triangle';
+    o.frequency.value = midiFreq(midi);
+    var d = Math.max(0.2, dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol * 0.8, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(musicGain);
+    releaseOnEnd(o, [o, g]);
+    o.start(t); o.stop(t + d + 0.05);
+  }
+  /* 軟貝斯：單一正弦波，圓圓地墊在底下 */
+  function bassNote(midi, t, vol){
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'sine';
+    o.frequency.value = midiFreq(midi);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.62);
+    o.connect(g); g.connect(musicGain);
+    releaseOnEnd(o, [o, g]);
+    o.start(t); o.stop(t + 0.68);
+  }
+  /* 刷鼓：濾過的噪音輕輕掃過，像鼓刷在小鼓上 */
+  function brushHit(t, vol, dur, freq){
+    var src = audioCtx.createBufferSource(); src.buffer = getNoise();
+    var f = audioCtx.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 0.7;
+    var g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(musicGain);
+    releaseOnEnd(src, [src, f, g]);
+    src.start(t); src.stop(t + dur + 0.03);
+  }
+  function scheduleMusicStep(step, t){
+    var track = currentTrack;
+    var bar = Math.floor(step / 8) % 4, pos = step % 8;
+    var chord = track.chords[bar];
+    /* 搖擺感：反拍的八分音符稍微往後拖，每首拖的程度不同 */
+    if (pos % 2 === 1) t += track.step * track.swing;
+    track.bassPattern.forEach(function(bp){
+      if (bp[0] === pos) bassNote(chord.bass + bp[1], t, bp[2]);
+    });
+    /* 鋼琴和弦輕敲或琶音，不搶戲 */
+    if (track.chordPos.indexOf(pos) !== -1){
+      chord.tones.forEach(function(tone, i){
+        pianoNote(tone + track.chordShift, t + i * track.arp, track.chordDur, track.chordVol);
+      });
+    }
+    if (track.brush === 'cafe'){
+      /* 刷鼓落在二、四拍，一、三拍補一下很輕的沙沙聲就好，
+         不要每個八分音符都建噪音節點 */
+      if (pos === 2 || pos === 6) brushHit(t, 0.035, 0.16, 5200);
+      else if (pos === 0 || pos === 4) brushHit(t, 0.008, 0.05, 7600);
+    } else if (track.brush === 'soft'){
+      /* Lo-fi 的黑膠底噪：低頻、很輕、幾乎只是空氣感 */
+      brushHit(t, pos % 4 === 2 ? 0.014 : 0.006, 0.09, 2400);
+    }
+    var mel = track.melody[step % 32];
+    if (mel) pianoNote(mel, t, track.melDur, track.melVol);
+  }
+  function startMusic(){
+    ensureAudio();
+    if (!audioCtx || musicTimer) return;
+    musicGain = audioCtx.createGain();
+    musicGain.gain.value = muted ? 0 : 1;
+    /* 咖啡廳的暖：擋掉刺耳高頻，再加一點小空間的迴響 */
+    var brightFilter = audioCtx.createBiquadFilter();
+    brightFilter.type = 'lowpass';
+    brightFilter.frequency.value = 4600;
+    brightFilter.Q.value = 0.3;
+    musicGain.connect(brightFilter);
+    brightFilter.connect(audioCtx.destination);
+    var echo = audioCtx.createDelay(1);
+    echo.delayTime.value = 0.27;
+    var echoGain = audioCtx.createGain();
+    echoGain.gain.value = 0.24;
+    var echoFilter = audioCtx.createBiquadFilter();
+    echoFilter.type = 'lowpass';
+    echoFilter.frequency.value = 2800;
+    var echoWet = audioCtx.createGain();
+    echoWet.gain.value = 0.18;
+    brightFilter.connect(echo);
+    echo.connect(echoFilter);
+    echoFilter.connect(echoGain);
+    echoGain.connect(echo);
+    echoFilter.connect(echoWet);
+    echoWet.connect(audioCtx.destination);
+    musicStep = 0;
+    musicNextTime = audioCtx.currentTime + 0.15;
+    musicTimer = setInterval(function(){
+      if (document.hidden) return;
+      /* 切到背景或計時器被節流後，跳過錯過的拍子，不要一次補排幾百個音符 */
+      if (musicNextTime < audioCtx.currentTime - 0.25){
+        musicNextTime = audioCtx.currentTime + 0.05;
+      }
+      var guard = 0;
+      while (musicNextTime < audioCtx.currentTime + 0.55 && guard++ < 8){
+        scheduleMusicStep(musicStep, musicNextTime);
+        musicStep++;
+        musicNextTime += currentTrack.step;
+      }
+    }, 220);
+  }
+  /* 選背景音樂：還沒開始上班也能點來試聽，遊戲中切換不斷局。
+     切換時把音量快速壓下去再回來，蓋掉已排進去的舊曲音符，不會兩首疊在一起 */
+  var musicChips = Array.prototype.slice.call(document.querySelectorAll('.music-chip'));
+  function selectTrack(index){
+    currentTrack = TRACKS[index] || TRACKS[0];
+    musicChips.forEach(function(chip){
+      chip.classList.toggle('active', Number(chip.dataset.track) === index);
+    });
+    /* 點選音樂就是想聽，順手把靜音解除 */
+    if (muted){
+      muted = false;
+      document.getElementById('muteBtn').classList.remove('muted');
+    }
+    ensureAudio();
+    if (!musicTimer){ startMusic(); return; }
+    if (musicGain && audioCtx){
+      var t = audioCtx.currentTime;
+      musicGain.gain.cancelScheduledValues(t);
+      musicGain.gain.setValueAtTime(musicGain.gain.value, t);
+      musicGain.gain.linearRampToValueAtTime(0.001, t + 0.12);
+      musicGain.gain.linearRampToValueAtTime(1, t + 0.45);
+    }
+    musicStep = 0;
+    if (audioCtx) musicNextTime = audioCtx.currentTime + 0.16;
+  }
+  musicChips.forEach(function(chip){
+    chip.addEventListener('click', function(){ this.blur(); selectTrack(Number(chip.dataset.track)); });
+  });
+
+  function rand(min, max){ return min + Math.random() * (max - min); }
+  function pick(arr){ return arr[Math.floor(Math.random() * arr.length)]; }
+  /* 從台詞池抽一句，但不跟上次抽到的同一句，免得連續重複 */
+  var lastPickByPool = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
+  function pickFresh(arr){
+    if (!arr || !arr.length) return '';
+    var line = pick(arr);
+    if (arr.length > 1 && lastPickByPool){
+      var last = lastPickByPool.get(arr);
+      var guard = 0;
+      while (line === last && guard++ < 8) line = pick(arr);
+      lastPickByPool.set(arr, line);
+    }
+    return line;
+  }
+  function level(){ return Math.floor(score / 800) + 1; }
+  /* 等級越高、懷疑值越高，王董分心的時間越短（越常回頭） */
+  function speedScale(){
+    return Math.max(0.42, (1 - (level() - 1) * 0.07) * (1 - suspicion * 0.0032));
+  }
+  function multiplier(){ return Math.min(8, 1 + Math.floor(holdTime / 1.4)); }
+  /* 火熱程度跟著倍率走：×1 額頭靠額頭牽手、×2 摟肩親臉頰、×3 抱著接吻、
+     ×4 以上她環住他的脖子、他捧著她的臉，額頭相抵貼得更近。
+     每種王董狀態（含回頭預警）都有對應的 -flirt2／-flirt3 圖，
+     只有 warn-computer／warn-paperwork 沒有 ×2 圖，那時 ×2 直接跳到接吻圖，
+     不會退回牽手姿勢。五種安全狀態都有 ×4 圖；一般回頭預警時維持接吻姿勢，
+     靠更濃的粉光、愛心和鏡頭推近升溫（王董要回頭了，兩人稍微收一點也合理）。
+     例外是同事掩護的鞠躬預警：有專門的 warn-cover-flirt4 圖，
+     ×4 時不降姿勢，兩人維持環頸捧臉、只有同事在門邊鞠躬。 */
+  function heatTier(){ var m = multiplier(); return m >= 4 ? 4 : m >= 3 ? 3 : m >= 2 ? 2 : 1; }
+  var NO_FLIRT2 = { 'warn-computer': true, 'warn-paperwork': true };
+  var HAS_FLIRT4 = { phone: true, out: true, computer: true, paperwork: true, scroll: true, cover: true, 'warn-cover': true };
+  function flirtScene(base){
+    var t = heatTier();
+    if (t === 2 && NO_FLIRT2[base]) t = 3;
+    if (t === 4 && !HAS_FLIRT4[base]) t = 3;
+    /* 同事掩護沒有專門的 ×3 圖，×3 直接用 ×4 的親密姿勢 */
+    if (base === 'cover' && t === 3) t = 4;
+    return base + '-flirt' + (t > 1 ? t : '');
+  }
+  function isTalk(s){ return s === 'talk-m' || s === 'talk-f'; }
+  /* 日常插曲：王董喝咖啡、男女同事去洗手間、男同事伸懶腰。
+     純粹是無意義的日常動作，都不是偷情機會。王董喝咖啡、男同事伸懶腰時
+     王董還在看，硬按一樣會被抓；但有人去洗手間離席時人不在座位上，
+     根本沒辦法偷情，按按鈕完全沒有任何作用（見 pressStart）。
+     去洗手間有三段：站在門邊交代（bathroom-f／bathroom-m）→ 真的離開辦公室
+     約 3 秒、座位空著（-gone）→ 回到門邊（-back）才回座位。 */
+  var IDLE_STATES = ['coffee', 'bathroom-f', 'bathroom-m', 'stretch-m'];
+  function isIdle(s){ return IDLE_STATES.indexOf(s) !== -1 || s.indexOf('bathroom-') === 0; }
+  function isBathroom(s){ return s === 'bathroom-f' || s === 'bathroom-m'; }
+  /* 去洗手間的整段都算離席：站在門邊交代、離開辦公室、回到門邊還沒回座位 */
+  function isAway(s){ return s.indexOf('bathroom-') === 0; }
+  function isDanger(s){ return s === 'watch' || isTalk(s) || isIdle(s); }
+  function fmtTime(s){
+    var m = Math.floor(s / 60), ss = Math.floor(s % 60);
+    return m + ':' + (ss < 10 ? '0' : '') + ss;
+  }
+  function fmtScore(n){ return Math.floor(n).toLocaleString('en-US'); }
+
+  /* ---------- 班表：09:00 上班、17:00 下班，一局約 2 分 15 秒走完一天 ---------- */
+  var DAY_REAL_SECONDS = 135;
+  var DAY_START_MIN = 9 * 60, DAY_END_MIN = 17 * 60;
+  /* 午休 12:00–13:00 換算成遊戲開始後的秒數（約 50.6 秒到 67.5 秒） */
+  var LUNCH_START_ELAPSED = DAY_REAL_SECONDS * (12 * 60 - DAY_START_MIN) / (DAY_END_MIN - DAY_START_MIN);
+  var LUNCH_END_ELAPSED = DAY_REAL_SECONDS * (13 * 60 - DAY_START_MIN) / (DAY_END_MIN - DAY_START_MIN);
+  function dayProgress(){ return Math.min(1, elapsed / DAY_REAL_SECONDS); }
+  function dayMinutes(){ return DAY_START_MIN + dayProgress() * (DAY_END_MIN - DAY_START_MIN); }
+  function fmtClock(mins){
+    var h = Math.floor(mins / 60), m = Math.floor(mins % 60);
+    return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+  }
+  /* 天色關鍵幀：[進度, 天空上/中/下 [r,g,b,透明度], 太陽x, 太陽y, 太陽清晰度,
+     室內暖光, 整間辦公室的黃昏暗度]
+     天亮上班、正午清亮、下午轉金、五點太陽沉到建築後面，天色明顯變暗。
+     透明度刻意拉高，窗外看得出從藍天一路變成橘紅再變成靛紫 */
+  var SKY_KEYS = [
+    [0,     [143,189,230,.55], [195,220,238,.42], [246,217,168,.45], 88, 118, .45, .25, 0],
+    [0.25,  [96,168,230,.42],  [150,205,240,.30], [226,240,220,.24], 104, 52, .50, .10, 0],
+    [0.5,   [82,160,228,.40],  [143,200,242,.28], [232,241,214,.20], 114, 38, .45, .08, 0],
+    [0.75,  [110,158,218,.52], [188,203,230,.40], [242,206,146,.50], 124, 104, .60, .38, .10],
+    [0.875, [128,146,204,.66], [230,172,130,.58], [247,172,96,.68],  132, 196, .78, .68, .24],
+    [1,     [104,112,178,.80], [224,130,102,.74], [242,142,72,.84],  137, 292, .90, 1, .40]
+  ];
+  var lastSkyT = -1;
+  var lastVisualMs = 0, lastSkyMs = 0;
+  function lerp(a, b, t){ return a + (b - a) * t; }
+  /* 時鐘指針一秒更新四次就看不出差別；天色漸層和太陽移動得更慢，
+     一秒更新一次就夠，少讓手機一直重繪整片漸層圖層，
+     玩久了比較不會被系統回收閃退 */
+  function updateDayVisuals(force){
+    var nowMs = performance.now();
+    if (!force && nowMs - lastVisualMs < 250) return;
+    lastVisualMs = nowMs;
+    var mins = dayMinutes();
+    var hourAngle = ((mins / 60) % 12) * 30;
+    var minuteAngle = (mins % 60) * 6;
+    hourHand.setAttribute('transform', 'rotate(' + hourAngle.toFixed(2) + ' 50 50)');
+    minuteHand.setAttribute('transform', 'rotate(' + minuteAngle.toFixed(2) + ' 50 50)');
+    setText(timeVal, fmtClock(mins));
+    if (!force && nowMs - lastSkyMs < 1000) return;
+    lastSkyMs = nowMs;
+    var t = dayProgress();
+    if (Math.abs(t - lastSkyT) < 0.0008) return;
+    lastSkyT = t;
+    var i = 0;
+    while (i < SKY_KEYS.length - 2 && t > SKY_KEYS[i + 1][0]) i++;
+    var a = SKY_KEYS[i], b = SKY_KEYS[i + 1];
+    var f = Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0])));
+    for (var s = 0; s < 3; s++){
+      var ca = a[1 + s], cb = b[1 + s];
+      skyStops[s].setAttribute('stop-color',
+        'rgb(' + Math.round(lerp(ca[0], cb[0], f)) + ',' +
+                 Math.round(lerp(ca[1], cb[1], f)) + ',' +
+                 Math.round(lerp(ca[2], cb[2], f)) + ')');
+      skyStops[s].setAttribute('stop-opacity', lerp(ca[3], cb[3], f).toFixed(3));
+    }
+    var sunX = lerp(a[4], b[4], f), sunY = lerp(a[5], b[5], f);
+    sunGlow.setAttribute('cx', sunX.toFixed(1));
+    sunGlow.setAttribute('cy', sunY.toFixed(1));
+    sunCore.setAttribute('cx', sunX.toFixed(1));
+    sunCore.setAttribute('cy', sunY.toFixed(1));
+    sunCore.setAttribute('opacity', lerp(a[6], b[6], f).toFixed(2));
+    roomLight.style.opacity = lerp(a[7], b[7], f).toFixed(3);
+    duskEl.style.opacity = lerp(a[8], b[8], f).toFixed(3);
+  }
+
+  function pickSafe(exclude){
+    var entries = Object.keys(SAFE_WEIGHTS).filter(function(k){ return k !== exclude; });
+    var total = entries.reduce(function(sum, k){ return sum + SAFE_WEIGHTS[k]; }, 0);
+    var roll = Math.random() * total;
+    for (var i = 0; i < entries.length; i++){
+      roll -= SAFE_WEIGHTS[entries[i]];
+      if (roll <= 0) return entries[i];
+    }
+    return entries[entries.length - 1];
+  }
+  function pickTalk(){
+    var side = Math.random() < 0.5 ? 'talk-m' : 'talk-f';
+    if (side === lastTalk && Math.random() < 0.75) side = side === 'talk-m' ? 'talk-f' : 'talk-m';
+    return side;
+  }
+  function pickMood(){
+    var moods = ['laugh', 'scold', 'discuss'];
+    var mood = pick(moods);
+    if (mood === lastMood && Math.random() < 0.7){
+      mood = pick(moods.filter(function(m){ return m !== lastMood; }));
+    }
+    return mood;
+  }
+
+  /* 王董每個狀態開口講話的機率：盯人／日常插曲時偶爾碎念一句；
+     可以偷情的安全狀態不看機率，一律出現對話框（見 setState） */
+  var BUBBLE_CHANCE = {
+    watch: 0.45, coffee: 0.5, 'stretch-m': 0.55
+  };
+  /* 午休開始時王董出門前自言自語一句今天想吃什麼，講完就出門、對話框消失。
+     他不需要跟下屬交代去向，所以不是「我去吃什麼」，
+     而是像「今天吃小籠包好了」這種自己決定吃什麼的碎念 */
+  var LUNCH_LINES = [
+    '今天吃小籠包好了。',
+    '嗯……壽司還是拉麵？壽司好了。',
+    '今天犒賞自己，吃牛排。',
+    '那間懷石料理，好久沒吃了。',
+    '法式餐廳……今天就吃那個。',
+    '飲茶好了，想吃蝦餃。',
+    '拉麵好了，加顆溏心蛋。',
+    '今天吃點好的，鰻魚飯。',
+    '嗯，小籠包配酸辣湯，完美。'
+  ];
+  function bubblePoolFor(next){
+    if (next === 'warning') return null;
+    /* 王董外出不出現對話框交代原因；午休的對話框由 toLunch 自己處理，
+       講完就消失，不停留整個午休；
+       有人去洗手間時王董也不批准、不說話 */
+    if (next === 'out' || next === 'lunch' || next === 'cover' || next.indexOf('bathroom-') === 0) return null;
+    /* 說笑時不顯示任何對話文字，只靠笑聲音效和表情 */
+    if (isTalk(next)) return talkMood === 'laugh' ? null : TALK_BUBBLES[talkMood][next];
+    /* 懷疑值高時，王董盯人講的話也變得疑神疑鬼 */
+    if (next === 'watch' && suspicion >= 55) return BUBBLES.watchSuspicious;
+    return BUBBLES[next] || null;
+  }
+  function setState(next){
+    state = next;
+    if (next === 'warning' && lingerScene){
+      /* 偷看中王董開始回頭：換成預警姿勢的偷看圖，兩人還在偷看、提示不被擋住。
+         同事掩護沒有鞠躬版的偷看圖，改用鞠躬的一般圖，兩人先收好坐正 */
+      lingerScene = prevSafe === 'cover' ? 'warn-cover' : 'warn-' + prevSafe + '-gaze';
+    } else if (isDanger(next) || next === 'caught'){
+      clearLinger();
+    }
+    stage.dataset.state = next;
+    /* 每次進入坐著的狀態，隨機挑一張王董的表情，盡量不跟上次同狀態重複 */
+    if (FACE_STATES[next]){
+      bossFace = Math.random() < 0.5 ? '-2' : '';
+      if (bossFace === lastFaceByState[next] && Math.random() < 0.7){
+        bossFace = bossFace === '-2' ? '' : '-2';
+      }
+      /* 懷疑值高時盯人幾乎都是狐疑挑眉那張臉 */
+      if (next === 'watch' && suspicion >= 55 && Math.random() < 0.85) bossFace = '-2';
+      lastFaceByState[next] = bossFace;
+    }
+    stage.dataset.mood = isTalk(next) ? talkMood : '';
+    /* 可以偷情的時候，王董頭上必定出現對話框，讓玩家知道現在可以開始親：
+       講電話／打電腦／批文件／滑手機一進入就冒出來，
+       而且停留整個安全時段；他一回頭（warning）對話框立刻消失，
+       消失本身就是「快放開」的訊號。
+       例外是他外出：不出現對話框交代原因，人不在、座位空著本身就是訊號。
+       午休則在出門前用對話框說一聲去吃飯（見 toLunch），不跳文字提示。
+       盯人／日常插曲時維持偶爾碎念一句、兩三秒就消失，不一直講話；
+       走過來講話時大多還是會講那一句短話；被抓包時一定吼。 */
+    var pool = bubblePoolFor(next);
+    var safeBubble = !!SAFE[next] && next !== 'warning';
+    bubbleText = '';
+    var bToken = ++bubbleToken;
+    clearTimeout(bubbleTimer);
+    if (pool){
+      var chance = next === 'caught' || safeBubble ? 1
+        : isTalk(next) ? 0.85
+        : BUBBLE_CHANCE[next] != null ? BUBBLE_CHANCE[next] : 0.4;
+      if (Math.random() < chance){
+        var line = pickFresh(pool);
+        var showDelay = (next === 'caught' || isTalk(next)) ? 0
+          : safeBubble ? rand(120, 350) : rand(500, 1600);
+        bubbleTimer = setTimeout(function(){
+          if (bToken !== bubbleToken || state !== next) return;
+          if (!playing && next !== 'caught') return;
+          bubbleText = line;
+          /* 王董說「咳、咳。」不是只有字，真的咳出聲來 */
+          if (line === '咳、咳。') coughSound();
+          updateChrome();
+          if (next !== 'caught' && !safeBubble){
+            bubbleTimer = setTimeout(function(){
+              if (bToken !== bubbleToken || state !== next) return;
+              bubbleText = '';
+              updateChrome();
+            }, rand(2300, 3200));
+          }
+        }, showDelay);
+      }
+    }
+    /* 王董走過來講話時被找的人不回話，畫面只剩王董一句短話
+       （說笑時連那句都沒有，只剩笑聲和表情）。
+       日常插曲裡去洗手間的同事會小聲交代一句，
+       但回來時不說「我回來了」（IDLE_REPLIES 沒有 -back）。 */
+    var token = ++replyToken;
+    replyText = '';
+    var replyPool = IDLE_REPLIES[next];
+    if (replyPool){
+      var replyDelay = rand(200, 450);
+      setTimeout(function(){
+        if (token !== replyToken || state !== next) return;
+        replyText = pickFresh(replyPool);
+        updateChrome();
+      }, replyDelay);
+    }
+    updateChrome();
+  }
+
+  /* ---------- 場景圖顯示：單一 canvas，只保留一張解碼圖 ----------
+     以前用兩張 <img> 圖層交叉淡入淡出、再用 <link rel=prefetch> 預抓下一批圖，
+     手機瀏覽器會把看過／預抓過的圖留在解碼快取和 GPU 圖層裡，
+     一局看過幾十張場景圖就累積到被系統回收、整頁閃退重啟，
+     光縮圖壓不下來。現在改成：
+     1. 場景圖用 fetch 抓「壓縮檔」進一個上限 8 張的小快取（每張約 27KB，
+        合計不到 0.25MB），預抓也只抓壓縮檔、完全不解碼；
+     2. 要顯示時才把那一張解碼、畫進唯一的 canvas，淡入完成就 close()
+        釋放舊圖——同一時間記憶體裡最多一張解碼圖（約 0.9MB）＋canvas 本身，
+        不隨看過的圖數累積，玩完整局佔用都一樣低；
+     3. 81 張表情圖全部保留，玩法和畫面不打折。 */
+  var currentScene = null, sceneToken = 0;
+  var currentBitmap = null;   /* 目前畫在 canvas 上的那一張解碼圖（桌機淡入用） */
+  var fadeState = null;       /* 淡入進行中：{ from, to } */
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* 手機不做場景淡入：畫進 canvas 就立刻釋放解碼圖，連上一張都不留，
+     常駐的只有 canvas 本身；桌機才保留 180ms 交叉淡入 */
+  var instantScene = coarsePointer || reduceMotion;
+  var sceneBlobCache = {};    /* name -> Promise<Blob>，只存壓縮檔 */
+  var sceneBlobOrder = [];
+  var SCENE_BLOB_CACHE_MAX = 8;
+  function fetchSceneBlob(name){
+    if (sceneBlobCache[name]) return sceneBlobCache[name];
+    var p = fetch('assets/scene-' + name + '.webp').then(function(res){
+      if (!res.ok) throw new Error('scene ' + name + ' ' + res.status);
+      return res.blob();
+    });
+    sceneBlobCache[name] = p;
+    sceneBlobOrder.push(name);
+    /* 超過上限就丟掉最舊的壓縮檔，不要一局下來把 81 張全留在記憶體 */
+    while (sceneBlobOrder.length > SCENE_BLOB_CACHE_MAX){
+      var old = sceneBlobOrder.shift();
+      if (old !== name) delete sceneBlobCache[old];
+    }
+    p.catch(function(){ if (sceneBlobCache[name] === p) delete sceneBlobCache[name]; });
+    return p;
+  }
+  function prefetchScene(name){
+    if (!name) return;
+    fetchSceneBlob(name).catch(function(){});
+  }
+  function closeBitmap(bmp){
+    if (bmp && bmp.close) { try { bmp.close(); } catch (e) {} }
+  }
+  function drawBitmap(bmp, alpha){
+    sceneCtx.globalAlpha = alpha == null ? 1 : alpha;
+    sceneCtx.drawImage(bmp, 0, 0, sceneCanvas.width, sceneCanvas.height);
+    sceneCtx.globalAlpha = 1;
+  }
+  /* 淡入被新場景打斷時，先把上一張直接畫完、釋放舊圖，再換下一張 */
+  function finishFade(){
+    if (!fadeState) return;
+    drawBitmap(fadeState.to, 1);
+    closeBitmap(fadeState.from);
+    currentBitmap = fadeState.to;
+    fadeState = null;
+  }
+  function showBitmap(bmp, token){
+    if (token !== sceneToken){ closeBitmap(bmp); return; }
+    finishFade();
+    var prev = currentBitmap;
+    if (instantScene){
+      drawBitmap(bmp, 1);
+      closeBitmap(bmp);
+      closeBitmap(prev);
+      currentBitmap = null;
+      return;
+    }
+    if (!prev){
+      drawBitmap(bmp, 1);
+      currentBitmap = bmp;
+      return;
+    }
+    fadeState = { from: prev, to: bmp };
+    var start = performance.now(), dur = 180;
+    function step(ts){
+      if (!fadeState || fadeState.to !== bmp) return; /* 已被 finishFade 收尾 */
+      var p = Math.min(1, (ts - start) / dur);
+      drawBitmap(prev, 1);
+      drawBitmap(bmp, p);
+      if (p < 1) requestAnimationFrame(step);
+      else finishFade();
+    }
+    requestAnimationFrame(step);
+  }
+  function decodeSceneBlob(blob){
+    if (window.createImageBitmap) return createImageBitmap(blob);
+    return new Promise(function(resolve, reject){
+      var url = URL.createObjectURL(blob);
+      var img = new Image();
+      img.onload = function(){ URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = function(){ URL.revokeObjectURL(url); reject(new Error('decode failed')); };
+      img.src = url;
+    });
+  }
+  function setScene(scene){
+    if (scene === currentScene) return;
+    currentScene = scene;
+    var token = ++sceneToken;
+    fetchSceneBlob(scene)
+      .then(decodeSceneBlob)
+      .then(function(bmp){ showBitmap(bmp, token); })
+      .catch(function(){
+        /* fetch 不可用（例如直接開本機檔案）時退回一般圖片載入，畫完就放掉 */
+        if (token !== sceneToken) return;
+        var img = new Image();
+        img.onload = function(){ showBitmap(img, token); };
+        img.src = 'assets/scene-' + scene + '.webp';
+      });
+  }
+  function prefetchSafeScenes(type){
+    if (type === 'cover'){
+      /* 敲門到進門有一秒多，這段時間先抓掩護本體、×1 偷情圖和偷看圖，
+         以及鞠躬預警的本體和 ×1 偷情圖。鞠躬只有 1.5 秒，
+         預警圖若當下才抓、載入慢一點放開訊號就遲了；
+         ×2 以上的高倍率圖等真的按到那個倍率再抓，少塞快取 */
+      prefetchScene('cover');
+      prefetchScene('cover-flirt');
+      prefetchScene('cover-gaze');
+      prefetchScene('warn-cover');
+      prefetchScene('warn-cover-flirt');
+      return;
+    }
+    prefetchScene(type + '-flirt');
+    prefetchScene(type + '-gaze');
+    prefetchScene('warn-' + type);
+    prefetchScene('warn-' + type + '-flirt');
+    /* 預警只有一兩秒，warn 的 ×2／×3／偷看圖就不預抓了，
+       真的用到再抓，少往快取塞圖、少佔手機記憶體 */
+  }
+
+  function setText(el, txt){ if (el._txt !== txt){ el._txt = txt; el.textContent = txt; } }
+
+  function updateChrome(){
+    var flirting = playing && holding && (SAFE[state] || state === 'warning');
+    /* 偷看的一秒裡換成偷看圖：兩人已回座位假裝打電腦、轉頭偷看對方，
+       鏡頭也跟著退回原位，不再維持偷情時的推近 */
+    var gazing = playing && !holding && lingerActive() && (SAFE[state] || state === 'warning');
+    stage.classList.toggle('flirting', !!flirting);
+    /* 王董快回來時換成動作提示圖：放下電話／門口探身／靠回椅背／放下筆抬頭；
+       同事掩護講完會先在門邊向王董鞠躬道別，鞠躬就是放開的訊號。
+       午休的 prevSafe 是 out，預警圖一樣是 warn-out */
+    var base = state === 'warning'
+      ? 'warn-' + prevSafe
+      : state === 'lunch' ? 'out' : state;
+    /* 從洗手間回來站在門邊，跟出門時同一張圖 */
+    if (base.slice(-5) === '-back') base = base.slice(0, -5);
+    /* 講話時依氣氛換表情圖；討論就是原本那張 */
+    if (isTalk(state) && talkMood !== 'discuss') base = state + '-' + talkMood;
+    /* 偷情時用偷情圖，動作隨倍率升溫（×1 牽手、×2 親臉頰、×3 接吻）；
+       沒偷情時，坐著的狀態依 bossFace 換表情圖 */
+    var scene = (flirting && (SAFE[base] || state === 'warning'))
+      ? flirtScene(base)
+      : gazing ? lingerScene
+      : base + (FACE_STATES[state] ? bossFace : '');
+    var heat = flirting ? heatTier() : 0;
+    if (stage.dataset.heat !== String(heat)) stage.dataset.heat = heat;
+    sceneTarget = scene;
+    setScene(scene);
+
+    if (bubbleText !== lastBubble){
+      lastBubble = bubbleText;
+      bossBubble.textContent = bubbleText;
+      bossBubble.classList.toggle('show', !!bubbleText);
+    }
+    if (replyText !== lastReply){
+      lastReply = replyText;
+      replyBubble.textContent = replyText;
+      replyBubble.classList.toggle('show', !!replyText);
+    }
+
+    /* 文字提示只出現在第一次機會；午休靠王董對話框說去吃飯，
+       同事掩護不出現文字說明，其餘狀態靠看王董的動作和對話框。 */
+    var pillText = hintActive ? '好機會！' : '';
+    statusPill.classList.toggle('hidden', !pillText);
+    if (pillText) setText(statusText, pillText);
+
+    holdBtn.classList.toggle('pressing', holding);
+    holdBtn.classList.toggle('heat2', !!(flirting && heatTier() === 2));
+    holdBtn.classList.toggle('heat3', !!(flirting && heatTier() === 3));
+    holdBtn.classList.toggle('heat4', !!(flirting && heatTier() >= 4));
+    holdBtn.classList.toggle('hint-pulse', !!(playing && hintActive && !holding));
+
+    /* 倍率併在得分數字旁邊顯示，不再用大框框擋畫面 */
+    var m = multiplier();
+    gainVal.classList.toggle('show', !!flirting);
+    if (flirting) setText(gainVal, '+' + fmtScore(sessionGain) + (m >= 2 ? '　×' + m : ''));
+  }
+  function updateHud(){
+    setText(scoreLabel, '偷情積分・今日 ' + flirtCount + ' 次・熱戀目標 4,500');
+    setText(scoreVal, fmtScore(score));
+    setText(bestVal, fmtScore(best));
+    setText(levelVal, 'Lv.' + level());
+    var w = Math.round((score % 800) / 800 * 100) + '%';
+    if (levelFill._w !== w){ levelFill._w = w; levelFill.style.width = w; }
+  }
+
+  function schedule(fn, ms){
+    clearTimeout(timer);
+    timer = setTimeout(fn, ms);
+  }
+  /* 每個事件之間真的留滿 5～8 秒：事件一結束就回到盯人狀態，
+     王董盯滿這段時間，下一個事件才發生。等級再高也不縮短。
+     日常插曲（喝咖啡／男女同事去洗手間／伸懶腰）本身也算一個事件，
+     不再塞進空檔裡把間隔切碎；所有事件都只能經由 toWatch 的
+     空檔進來，沒有任何一條路可以跳過間隔直接接下一個事件。 */
+  function eventGapMs(){
+    /* 懷疑值越高，王董盯人的空檔越短、檢查得越勤 */
+    return Math.max(3000, rand(5000, 8000) * (1 - suspicion * 0.0035));
+  }
+  function pickIdle(){
+    var options = IDLE_STATES.filter(function(s){ return s !== lastIdle; });
+    return pick(options);
+  }
+  function toWatch(){
+    if (!playing) return;
+    hintActive = false;
+    if (holding){ caught('return'); return; }
+    /* 王董午休提前回來，玩家有偷情又全身而退 */
+    if (warningFromLunch && lunchEarly && lunchHeld) unlock('escape');
+    warningFromLunch = false;
+    setState('watch');
+    schedule(toEvent, eventGapMs());
+  }
+  function toIdle(){
+    if (!playing) return;
+    if (holding){ caught('return'); return; }
+    var type = pickIdle();
+    lastIdle = type;
+    setState(type);
+    idleSound(type);
+    if (isBathroom(type)){
+      /* 先在門邊交代一句，然後真的離開辦公室 */
+      schedule(function(){ toBathroomGone(type); }, rand(1400, 1700));
+    } else {
+      /* 插曲本身也停留久一點，不要一閃就過；結束後回盯人空檔 */
+      schedule(toWatch, rand(3200, 4600));
+    }
+  }
+  function toBathroomGone(type){
+    if (!playing) return;
+    if (holding) cancelHold(); /* 離席期間按著不放也不會被抓，按鍵直接失效 */
+    /* 人真的不在辦公室，座位空著約 3 秒，王董盯著剩下的人 */
+    setState(type + '-gone');
+    schedule(function(){ toBathroomBack(type); }, rand(2800, 3400));
+  }
+  function toBathroomBack(type){
+    if (!playing) return;
+    if (holding) cancelHold(); /* 回到門邊還算離席，按著不放一樣沒作用 */
+    /* 回到門邊，不用說「我回來了」，直接走回座位、回到盯人空檔 */
+    setState(type + '-back');
+    idleSound(type + '-back');
+    schedule(toWatch, rand(1300, 1600));
+  }
+  function toEvent(){
+    if (!playing) return;
+    if (firstRound){ toSafe('phone'); return; }
+    var roll = Math.random();
+    /* 懷疑值越高，王董越常走過來講話盯人。
+       同事掩護調得頻繁一點（約 17%），一天通常會來個兩次左右 */
+    var talkChance = 0.18 + suspicion * 0.0015;
+    if (roll < 0.51) toSafe();
+    else if (roll < 0.68) toCover();
+    else if (roll < 0.68 + talkChance) toTalk();
+    else toIdle();
+  }
+  function toSafe(type){
+    if (!playing) return;
+    type = type || pickSafe(lastSafe);
+    prevSafe = type;
+    lastSafe = type;
+    if (!hintShown){
+      hintShown = true;
+      hintActive = true;
+      beep(880, 0.12, 'sine', 0.05);
+    }
+    setState(type);
+    prefetchSafeScenes(type);
+    if (type === 'out') doorOpenSound();
+    if (type === 'phone') phoneRingSound(); /* 電話先響鈴，王董接起來才開始講 */
+    var range = SAFE_DURATIONS[type];
+    var dur = firstRound ? 4600
+      : Math.max(2000, rand(range[0], range[1]) * speedScale());
+    firstRound = false;
+    schedule(toWarning, dur);
+  }
+  /* 同事掩護：她先在門外敲三下門，停一下才開門進來，抱著文件站在門邊
+     把王董的注意引過去，幾秒內也能偷情，而且就在他眼皮底下，分數漲最快。
+     敲門時王董還在盯人，要等她進來站好才能按；她講完先在門邊向王董
+     鞠躬道別 1.5 秒才離開，鞠躬就是放開的訊號（見 toWarning）。
+     全程不出現文字說明，敲門聲、鞠躬和畫面本身就是訊號 */
+  function toCover(){
+    if (!playing) return;
+    if (holding){ caught('return'); return; }
+    hintActive = false;
+    prefetchSafeScenes('cover');
+    doorKnockSound();
+    schedule(enterCover, 1050);
+  }
+  function enterCover(){
+    if (!playing) return;
+    if (holding){ caught('return'); return; }
+    prevSafe = 'cover';
+    lastSafe = 'cover';
+    doorOpenSound();
+    setState('cover');
+    var range = SAFE_DURATIONS.cover;
+    schedule(toWarning, Math.max(2800, rand(range[0], range[1]) * (1 - suspicion * 0.0015)));
+  }
+  /* 午休 12:00–13:00：王董出去吃飯，全天最長的偷情空檔。
+     但約四成機率提前回來，提前回來的預警特別短，貪心的人會被抓 */
+  function toLunch(){
+    if (!playing || lunchDone) return;
+    lunchDone = true;
+    hintActive = false;
+    prevSafe = 'out';
+    lastSafe = 'out';
+    if (!holding) clearLinger();
+    setState('lunch');
+    prefetchSafeScenes('out');
+    doorOpenSound();
+    /* 不跳佔空間的文字提示：王董出門前自言自語一句今天吃什麼就好，
+       不跟下屬交代去向；講完對話框就消失，座位空著就是午休空檔 */
+    bubbleText = pickFresh(LUNCH_LINES);
+    updateChrome();
+    var lunchToken = bubbleToken;
+    bubbleTimer = setTimeout(function(){
+      if (lunchToken !== bubbleToken || state !== 'lunch') return;
+      bubbleText = '';
+      updateChrome();
+    }, 3200);
+    var remainMs = Math.max(3000, (LUNCH_END_ELAPSED - elapsed) * 1000);
+    lunchEarly = Math.random() < 0.38;
+    if (lunchEarly){
+      schedule(toWarning, rand(8000, Math.max(9000, remainMs - 2500)));
+    } else {
+      schedule(toWarning, remainMs);
+    }
+  }
+  function toTalk(side){
+    if (!playing) return;
+    hintActive = false;
+    if (holding){ caught('talk-return'); return; }
+    side = side || pickTalk();
+    lastTalk = side;
+    talkMood = pickMood();
+    lastMood = talkMood;
+    setState(side);
+    talkSound(talkMood, side);
+    schedule(toWatch, rand(3500, 5500));
+  }
+  function toWarning(){
+    if (!playing) return;
+    hintActive = false;
+    if (state === 'lunch') warningFromLunch = true;
+    setState('warning');
+    if (prevSafe === 'out') doorCloseSound();
+    else beep(1180, 0.14, 'triangle', 0.07);
+    /* 預警時間：一般 2 秒讓玩家看清王董的動作再放開，懷疑值越高越短；
+       同事掩護講完先在門邊向王董鞠躬道別，鞠躬停留 1.5 秒讓玩家看清再放開，
+       鞠躬結束她開門離開、王董轉回來盯人；
+       王董午休提前回來最突然，預警不到 1 秒，貪心按太久就會被抓。
+       預警結束後一律回到盯人狀態、隔滿空檔才有下一個事件。 */
+    var warnMs;
+    if (prevSafe === 'cover') warnMs = 1500;
+    else if (warningFromLunch && lunchEarly) warnMs = Math.max(650, 900 - suspicion * 2.5);
+    else warnMs = Math.max(950, 2000 - suspicion * 10.5);
+    if (prevSafe === 'cover'){
+      /* 鞠躬完她離開辦公室，關門聲一響王董就轉回來盯人 */
+      schedule(function(){ doorCloseSound(); toWatch(); }, warnMs);
+    } else {
+      schedule(toWatch, warnMs);
+    }
+  }
+  function caught(reason){
+    /* 按著偷情被抓的那一瞬間也可能是高光：先截圖再換被抓包場景 */
+    if (holding) captureHighlight();
+    playing = false;
+    document.body.classList.remove('playing');
+    clearLinger();
+    hintActive = false;
+    clearTimeout(timer);
+    setState('caught');
+    beep(220, 0.5, 'sawtooth', 0.1, 90);
+    setTimeout(function(){ beep(160, 0.45, 'sawtooth', 0.09, 70); }, 160);
+    overTitle.innerHTML = '被<span class="pink">抓包</span>了！';
+    againBtn.textContent = '再來一局';
+    document.getElementById('overText').textContent =
+      pickFresh(OVER_LINES[reason]) || '王董怒吼：「你們在幹什麼？！」';
+    var isBest = score > best;
+    if (isBest) best = score;
+    updateHud();
+    document.getElementById('finalScore').textContent = fmtScore(score);
+    document.getElementById('finalMeta').textContent =
+      fmtClock(dayMinutes()) + ' 被抓包・存活 ' + fmtTime(elapsed) +
+      '・今日偷情 ' + flirtCount + ' 次・最高紀錄 ' + fmtScore(best) + ' 分';
+    document.getElementById('newBestTag').hidden = !isBest;
+    renderAchievements();
+    renderHighlight();
+    setTimeout(function(){
+      overOverlay.hidden = false;
+      holding = false;
+      updateChrome();
+    }, 950);
+  }
+  /* 撐到 17:00：下班鈴響，王董喊下班，安全下莊 */
+  var OFF_WORK_LINES = [
+    '「五點了，都下班吧。」王董揮揮手，你們安全下莊。',
+    '下班鈴響起，今天的偷情沒被發現，明天繼續。',
+    '夕陽照進辦公室，你們若無其事地收拾東西下班。',
+    '王董伸了個懶腰：「明天見。」你們相視一笑。'
+  ];
+  /* 結局看積分不看次數：一天積分不到 2,000 分感情淡掉、直接分手，
+     0 分更慘；4,500 分以上熱戀下班。一天約七次機會，
+     每次按滿約一千多分，短碰幾下湊不到熱戀門檻 */
+  var FADE_LINES = [
+    '今天的積分少得可憐，熱情都被工作磨掉了。下班時你們各走各的，訊息只剩下「嗯」和「好」，然後就分手了。',
+    '機會明明有那麼多，你們卻一直不敢按久。積分湊不起來，感情就這樣一點一點淡了下去，最後分手收場。',
+    '王董沒抓到你們，但你們也快把彼此弄丟了。積分不到兩千，這段感情撐不過今天。',
+    '下班鈴響起，你們禮貌地互道再見——禮貌得像普通同事一樣。分手吧。'
+  ];
+  var ZERO_LINES = [
+    '一整天零分。你們乖乖上完班，感情也乖乖地淡掉了，直接分手。',
+    '王董什麼都沒發現，因為根本沒什麼好發現的。你們已經形同陌路了。',
+    '從九點到五點，你們只聊了公事。這段感情，大概就到今天為止了。'
+  ];
+  /* 一天積分 4,500 分以上的熱戀結局 */
+  var WARM_LINES = [
+    '今天的積分衝得這麼高，王董卻毫無察覺。下班時你們相視一笑，感情比昨天更熱了。',
+    '夕陽下你們一起走出辦公室，手指若有似無地碰在一起。明天，還要繼續。',
+    '王董揮揮手說下班，你們的心跳還沒慢下來。這就是熱戀的感覺。'
+  ];
+  function offWork(){
+    if (holding) captureHighlight();
+    playing = false;
+    document.body.classList.remove('playing');
+    clearLinger();
+    hintActive = false;
+    holding = false;
+    clearTimeout(timer);
+    elapsed = DAY_REAL_SECONDS;
+    updateDayVisuals(true);
+    setState('watch');
+    bubbleToken++;
+    clearTimeout(bubbleTimer);
+    bubbleText = '五點了，下班吧。';
+    updateChrome();
+    if (score < 2000){
+      /* 積分太低的結局：沒被抓包，但感情淡了、直接分手 */
+      beep(392, 0.6, 'sine', 0.08);
+      setTimeout(function(){ beep(330, 0.9, 'sine', 0.08); }, 450);
+      overTitle.innerHTML = '<span class="pink">分手</span>了…';
+      againBtn.textContent = '明天挽回感情';
+      document.getElementById('overText').textContent =
+        pickFresh(score === 0 ? ZERO_LINES : FADE_LINES);
+    } else if (score >= 4500){
+      beep(784, 0.55, 'sine', 0.09);
+      setTimeout(function(){ beep(988, 0.8, 'sine', 0.09); }, 420);
+      overTitle.innerHTML = '<span class="pink">熱戀</span>下班！';
+      againBtn.textContent = '明天繼續熱戀';
+      document.getElementById('overText').textContent = pickFresh(WARM_LINES);
+    } else {
+      beep(784, 0.55, 'sine', 0.09);
+      setTimeout(function(){ beep(587, 0.8, 'sine', 0.09); }, 420);
+      overTitle.innerHTML = '<span class="pink">下班</span>了！';
+      againBtn.textContent = '明天再來上班';
+      document.getElementById('overText').textContent = pickFresh(OFF_WORK_LINES);
+    }
+    unlock('fullday');
+    if (score >= 4500) unlock('warm');
+    var isBest = score > best;
+    if (isBest) best = score;
+    updateHud();
+    renderAchievements();
+    renderHighlight();
+    document.getElementById('finalScore').textContent = fmtScore(score);
+    document.getElementById('finalMeta').textContent =
+      '09:00–17:00 完整上完一天・今日偷情 ' + flirtCount +
+      ' 次・最高紀錄 ' + fmtScore(best) + ' 分';
+    document.getElementById('newBestTag').hidden = !isBest;
+    setTimeout(function(){
+      overOverlay.hidden = false;
+      updateChrome();
+    }, 1100);
+  }
+
+  /* ×2／×3 時從兩人身側飄起小愛心，×3 飄得更密 */
+  function spawnHeart(tier){
+    if (!heartsEl || heartsEl.childNodes.length >= 4) return;
+    var h = document.createElement('span');
+    h.className = 'heart';
+    h.textContent = '♥';
+    var leftSide = Math.random() < 0.5;
+    h.style.left = (leftSide ? rand(23, 33) : rand(66, 76)) + '%';
+    h.style.bottom = rand(16, 28) + '%';
+    h.style.fontSize = rand(13, tier >= 4 ? 28 : tier >= 3 ? 24 : 19) + 'px';
+    h.style.color = tier >= 3 && Math.random() < 0.5 ? '#c1274d' : '#e0446e';
+    h.style.setProperty('--dx', (leftSide ? rand(-16, 4) : rand(-4, 16)) + 'px');
+    h.style.animationDuration = rand(1.3, 1.9) + 's';
+    heartsEl.appendChild(h);
+    setTimeout(function(){ if (h.parentNode) h.parentNode.removeChild(h); }, 2000);
+  }
+  function loop(ts){
+    if (!playing){ rafId = null; lastTs = 0; return; }
+    rafId = requestAnimationFrame(loop);
+    if (!lastTs) lastTs = ts;
+    /* 邏輯一秒跑約 30 次就夠（計分、懷疑值、天色都是慢變量），
+       不要每幀都喚醒主執行緒，手機比較省電、也少一點被系統回收的機會 */
+    if (ts - lastTs < 32) return;
+    var dt = Math.min(0.1, (ts - lastTs) / 1000);
+    lastTs = ts;
+    elapsed += dt;
+    if (elapsed >= DAY_REAL_SECONDS){ offWork(); return; }
+    /* 12:00 一到王董就去吃午飯（有人去洗手間離席時等他回來再開始午休） */
+    if (!lunchDone && elapsed >= LUNCH_START_ELAPSED && !isAway(state)) toLunch();
+    /* 懷疑值：偷情中上升（倍率越高升越快），沒偷情時慢慢降下來 */
+    if (holding && SAFE[state]){
+      suspicion = Math.min(100, suspicion + dt * (1.1 + multiplier() * 0.5));
+    } else {
+      suspicion = Math.max(0, suspicion - dt * 2.2);
+    }
+    updateDayVisuals();
+    if (holding && SAFE[state]){
+      holdTime += dt;
+      if (!countedThisHold && holdTime >= 0.4){
+        countedThisHold = true;
+        flirtCount++;
+        suspicion = Math.min(100, suspicion + 3);
+        if (flirtCount >= 5) unlock('frequent');
+        updateHud();
+      }
+      var rate = SAFE_RATES[state === 'warning' ? prevSafe : state] || 1;
+      var gain = 100 * multiplier() * rate * dt;
+      score += gain;
+      sessionGain += gain;
+      if (multiplier() >= 5) unlock('x5');
+      if (multiplier() >= 8) unlock('x8');
+      if (state === 'lunch'){
+        lunchHeld = true;
+        if (holdTime >= 8) unlock('lunch');
+      }
+      popAcc += dt;
+      if (popAcc > 0.42){
+        popAcc = 0;
+        beep(520 + multiplier() * 90, 0.09, 'sine', 0.045, 900 + multiplier() * 120);
+      }
+      /* 升到 ×2／×3／×4 換動作的那一刻，來一聲升階音；×3 起再加心跳，×4 心跳更急 */
+      var tier = heatTier();
+      if (tier > lastHeatTier){
+        beep(880, 0.12, 'sine', 0.06, 1180);
+        setTimeout(function(){ beep(1318, 0.16, 'sine', 0.06, 1568); }, 90);
+        if (tier >= 3){
+          beep(96, 0.16, 'sine', 0.14, 58);
+          setTimeout(function(){ beep(88, 0.14, 'sine', 0.11, 54); }, 210);
+        }
+        if (tier >= 4){
+          setTimeout(function(){ beep(92, 0.15, 'sine', 0.13, 56); }, 430);
+          setTimeout(function(){ beep(1568, 0.2, 'sine', 0.055, 1865); }, 160);
+        }
+      }
+      lastHeatTier = tier;
+      if (tier >= 2){
+        heartAcc += dt;
+        if (heartAcc > (tier >= 4 ? 0.3 : tier >= 3 ? 0.45 : 0.8)){
+          heartAcc = 0;
+          spawnHeart(tier);
+        }
+      }
+      /* 畫面更新不用每幀做：倍率升階（換圖）立刻更新，
+         其餘得分數字一秒更新五次就夠，少讓手機每幀重排重繪 */
+      var nowMs = performance.now();
+      if (tier !== lastChromeTier || nowMs - lastChromeMs > 200){
+        lastChromeTier = tier;
+        lastChromeMs = nowMs;
+        updateChrome();
+      }
+    }
+    var hudMs = performance.now();
+    if (hudMs - lastHudMs > 200){
+      lastHudMs = hudMs;
+      updateHud();
+    }
+  }
+  /* 把按鍵狀態清掉，不觸發偷情、偷看或抓包 */
+  function cancelHold(){
+    holding = false;
+    holdTime = 0;
+    sessionGain = 0;
+    countedThisHold = false;
+    lastHeatTier = 1;
+    heartAcc = 0;
+  }
+  function pressStart(e){
+    if (e) e.preventDefault();
+    if (!playing || holding) return;
+    /* 有人去洗手間離席時，人都不在座位上，根本沒辦法偷情：
+       按按鈕（或畫面／空白鍵）完全沒有任何作用——不抓包、不計分、
+       連 holding 都不設，所以按著不放等他回座位也不會突然生效，
+       必須放開再重新按才算。 */
+    if (isAway(state)) return;
+    ensureAudio();
+    clearLinger();
+    holding = true;
+    holdTime = 0;
+    sessionGain = 0;
+    countedThisHold = false;
+    lastHeatTier = 1;
+    heartAcc = 0;
+    if (isDanger(state)){
+      caught(state === 'watch' ? 'pressed-watch'
+        : isTalk(state) ? 'pressed-talk' : 'pressed-' + state);
+      updateChrome();
+      return;
+    }
+    if (hintActive) hintActive = false;
+    updateChrome();
+  }
+  function pressEnd(){
+    if (!holding) return;
+    /* 真的偷情過（按滿 0.4 秒）才有偷看：放開後兩人先分開、回到各自座位
+       假裝打電腦，偷偷曖昧地看對方 1 秒，再回去認真工作。
+       不是兩邊保持偷情姿勢不動一秒 */
+    var gaze = playing && (SAFE[state] || state === 'warning') && holdTime >= 0.4 &&
+      /-flirt[234]?$/.test(sceneTarget);
+    /* 同事掩護時偷情又安全放開：王董眼皮底下偷情成功 */
+    if (playing && holdTime >= 0.4 &&
+        (state === 'cover' || (state === 'warning' && prevSafe === 'cover'))){
+      unlock('cover');
+    }
+    /* 放開前先看這次是不是本局單次最高分，是就把這一瞬間截下來當高光時刻 */
+    if (playing && holdTime >= 0.4) captureHighlight();
+    holding = false;
+    holdTime = 0;
+    sessionGain = 0;
+    countedThisHold = false;
+    lastHeatTier = 1;
+    heartAcc = 0;
+    if (gaze){
+      /* 同一個王董狀態的偷看圖：phone-flirt4 → phone-gaze、warn-out-flirt2 → warn-out-gaze。
+         同事鞠躬時沒有偷看圖，兩人直接收好坐正，看著她鞠躬 */
+      lingerScene = sceneTarget.replace(/-flirt[234]?$/, '-gaze');
+      if (lingerScene === 'warn-cover-gaze') lingerScene = 'warn-cover';
+      if (lingerTimer) clearTimeout(lingerTimer);
+      lingerTimer = setTimeout(function(){
+        lingerTimer = null;
+        lingerScene = null;
+        updateChrome();
+      }, 1000);
+    }
+    updateChrome();
+  }
+  [holdBtn, stage].forEach(function(el){
+    el.addEventListener('pointerdown', function(e){
+      if (e.target.closest('.overlay') || e.target.closest('.mute')) return;
+      pressStart(e);
+    });
+    el.addEventListener('pointerup', pressEnd);
+    el.addEventListener('pointercancel', pressEnd);
+    el.addEventListener('pointerleave', pressEnd);
+    el.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+  });
+  window.addEventListener('pointerup', pressEnd);
+  window.addEventListener('blur', pressEnd);
+  window.addEventListener('keydown', function(e){
+    if (e.code === 'Space' && !e.repeat){
+      e.preventDefault();
+      pressStart(null);
+    }
+  });
+  window.addEventListener('keyup', function(e){
+    if (e.code === 'Space'){ e.preventDefault(); pressEnd(); }
+  });
+
+  /* 開局不要第一秒就觸發事件：王董先來兩句早安 pep talk，
+     講完才開始一天的事件。兩句各停約 2.6 秒，
+     第一個事件約在開局 5.6 秒後才來，玩家有時間先看清畫面 */
+  var OPENING_LINES = [
+    ['大家早安。', '今天也要好好工作。'],
+    ['早安，都到齊了吧。', '今天的進度，要跟上啊。'],
+    ['大家早安，精神都來了吧。', '好，今天也要拚出成果。'],
+    ['早啊，咖啡先放下。', '今天也要好好工作，聽到沒？'],
+    ['大家早安。', '打起精神，今天又是忙碌的一天。']
+  ];
+  /* 王董講 pep talk 的低嗓音 murmur，聽不清字、聽得出他在訓話 */
+  function bossPepTalkSound(syllables){
+    if (muted || !audioCtx) return;
+    var t = audioCtx.currentTime + 0.03;
+    for (var i = 0; i < syllables; i++){
+      voiceSyllable(t, rand(104, 132), 0.13, 0.075, 0, 1150, 1.07, 0.9);
+      t += rand(0.15, 0.21);
+    }
+  }
+  function startOpening(){
+    var lines = pickFresh(OPENING_LINES);
+    /* 蓋掉 setState('watch') 隨機排的碎念，開局只講這兩句 */
+    var token = ++bubbleToken;
+    clearTimeout(bubbleTimer);
+    bubbleText = '';
+    updateChrome();
+    schedule(function(){
+      if (!playing || state !== 'watch' || token !== bubbleToken) return;
+      bubbleText = lines[0];
+      updateChrome();
+      bossPepTalkSound(Math.max(4, Math.round(lines[0].length * 0.7)));
+      schedule(function(){
+        if (!playing || state !== 'watch' || token !== bubbleToken) return;
+        bubbleText = lines[1];
+        updateChrome();
+        bossPepTalkSound(Math.max(5, Math.round(lines[1].length * 0.7)));
+        schedule(function(){
+          if (!playing || state !== 'watch' || token !== bubbleToken) return;
+          bubbleText = '';
+          updateChrome();
+          toEvent();
+        }, 2600);
+      }, 2600);
+    }, 450);
+  }
+
+  function startGame(){
+    if (playing) return; /* 遊戲中誤觸開始鈕（殘留焦點+空白鍵等）不要重開一局 */
+    ensureAudio();
+    startMusic();
+    score = 0; elapsed = 0; holdTime = 0; sessionGain = 0;
+    flirtCount = 0; countedThisHold = false;
+    suspicion = 0;
+    lunchDone = false; lunchEarly = false; warningFromLunch = false; lunchHeld = false;
+    achievementsRun = {};
+    highlight = null;
+    document.getElementById('highlightBox').hidden = true;
+    document.getElementById('highlightImg').removeAttribute('src');
+    holding = false; firstRound = true; hintActive = false;
+    clearLinger();
+    lastSafe = null; lastTalk = null; lastMood = null; lastIdle = null; prevSafe = 'phone';
+    playing = true;
+    document.body.classList.add('playing');
+    startAmbientLoops();
+    if (!rafId) rafId = requestAnimationFrame(loop);
+    startOverlay.hidden = true;
+    overOverlay.hidden = true;
+    lastSkyT = -1; /* 時鐘和天色回到早上九點 */
+    updateDayVisuals(true);
+    setState('watch');
+    updateHud();
+    startOpening(); /* 王董先講兩句早安 pep talk，約 5.6 秒後第一個事件才來 */
+  }
+  document.getElementById('startBtn').addEventListener('click', function(){ this.blur(); startGame(); });
+  document.getElementById('againBtn').addEventListener('click', function(){ this.blur(); startGame(); });
+  document.addEventListener('visibilitychange', function(){
+    if (document.hidden){
+      pressEnd();
+      /* 切到背景就把預抓的壓縮檔快取清掉、音訊引擎停下來，
+         只留 canvas 上正在顯示的那一張，不要在背景繼續吃記憶體和電，
+         免得手機把整個 webview 回收掉、回來遊戲就重啟了 */
+      finishFade();
+      sceneBlobCache = {};
+      sceneBlobOrder = [];
+      if (audioCtx && audioCtx.state === 'running') audioCtx.suspend();
+    } else if (audioCtx && audioCtx.state === 'suspended'){
+      audioCtx.resume();
+    }
+  });
+
+  updateHud();
+  updateDayVisuals(true);
+  updateChrome();
+  /* 開局只預抓第一個機會（講電話）馬上會用到的圖，
+     其餘等進入該狀態時再抓，開局不要一次塞一堆圖進快取 */
+  setTimeout(function(){
+    prefetchScene('phone');
+    prefetchScene('phone-flirt');
+    prefetchScene('caught');
+  }, 900);
+})();
+</script>
+</body>
+</html>
